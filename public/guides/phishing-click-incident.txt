@@ -1,0 +1,15 @@
+SkillKonnect lab guide
+User clicked a phishing link
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Facts you were given
+At 11:05 a colleague clicked a message about a parcel and typed their work password into a page. They did not pay anyone. They still have the message.
+
+Write
+- What they should stop doing.
+- The facts you would record.
+- How you would report it.
+- One action you would leave to the security contact.
+
+Do not build a copy of the page, and do not test the password anywhere.
+

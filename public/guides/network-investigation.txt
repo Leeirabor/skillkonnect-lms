@@ -1,0 +1,15 @@
+SkillKonnect lab guide
+Basic network investigation
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Use these tools on your own computer only.
+
+Steps
+1. Run ipconfig and write down the address and gateway.
+2. Ping the gateway and note whether it answers.
+3. Use nslookup on a well-known public name and say what came back.
+4. Open netstat only far enough to see that connections exist. Do not paste a full list into a ticket.
+5. Say which tool you would use first if a user could not open websites.
+
+Do not aim these tools at systems you do not own.
+

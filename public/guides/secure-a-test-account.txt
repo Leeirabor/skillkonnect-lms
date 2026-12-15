@@ -1,0 +1,14 @@
+SkillKonnect lab guide
+Secure a test account
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Use a practice account you control, or write the plan.
+
+Steps
+1. Set a long password you do not reuse.
+2. Turn on a second factor if the service offers it.
+3. Note which recovery options would be risky on a shared computer.
+4. Write the checks you would use before resetting someone else's password at work.
+
+Do not change a workplace administrator account.
+

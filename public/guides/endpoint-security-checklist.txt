@@ -1,0 +1,13 @@
+SkillKonnect lab guide
+Windows endpoint security checklist
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Steps
+1. Check whether Windows Update is current.
+2. Check that real-time protection is on. Do not turn it off.
+3. Note whether the daily account is a standard user.
+4. See whether the screen locks after a short idle time.
+5. Write one item you would escalate rather than change.
+
+Do not download a security tool from a link in a message.
+

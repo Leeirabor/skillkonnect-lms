@@ -1,0 +1,15 @@
+SkillKonnect lab guide
+Hardware identification
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Purpose
+Name the hardware you can see without opening the case.
+
+Steps
+1. List laptop or desktop.
+2. Name each port you can see, in plain language.
+3. Note the manufacturer if a label or Device Manager shows it.
+4. Write one clue that would point to hardware, and one that would point to software.
+
+Do not open a sealed laptop.
+

@@ -1,0 +1,294 @@
+"use client";
+
+import { Logo } from "@/components/logo";
+import { actorId, useDemo, type Profile } from "@/lib/demo-store";
+import { cx } from "@/lib/format";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+const homes = {
+  student: "/student",
+  instructor: "/instructor",
+  course_manager: "/manage",
+  admin: "/admin",
+} as const;
+
+export function DemoBar() {
+  const demo = useDemo();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  return (
+    <div className="on-dark bg-navy text-white">
+      <div className="wrap flex flex-wrap items-center gap-2 py-2">
+        <p className="text-sm font-semibold">Demo</p>
+        <label className="flex min-w-[12rem] flex-1 items-center gap-2 text-sm sm:flex-none">
+          <span>Role</span>
+          <select
+            className="h-11 min-w-0 flex-1"
+            value={demo.role}
+            onChange={(event) => {
+              const role = event.target.value as typeof demo.role;
+              demo.setRole(role);
+              const inWorkspace = ["/student", "/instructor", "/manage", "/admin", "/learn"].some((prefix) =>
+                pathname.startsWith(prefix),
+              );
+              if (inWorkspace) router.push(homes[role]);
+            }}
+          >
+            <option value="student">Student</option>
+            <option value="instructor">Instructor</option>
+            <option value="course_manager">Course manager</option>
+            <option value="admin">Admin</option>
+          </select>
+        </label>
+        <Link href="/prototype" className="min-h-11 inline-flex items-center text-sm font-semibold text-white">
+          All screens
+        </Link>
+        <button type="button" className="btn btn-on-dark-ghost min-h-11 px-3 py-1 text-sm" onClick={() => demo.reset()}>
+          Reset
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const publicLinks = [
+  { href: "/catalogue", label: "Courses" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/faq", label: "FAQ" },
+];
+
+export function Header() {
+  const pathname = usePathname();
+  const demo = useDemo();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const open = menuPath === pathname;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const home = homes[demo.role];
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  const account = demo.signedIn
+    ? { href: home, label: demo.role === "student" ? "Dashboard" : demo.role === "instructor" ? "Teaching" : demo.role === "admin" ? "Admin" : "Course desk" }
+    : null;
+
+  return (
+    <header className="site-header">
+      <div className="wrap flex items-center gap-3 py-2">
+        <Link href="/" className="inline-flex min-h-11 items-center text-inherit no-underline" aria-label="SkillKonnect home">
+          <Logo />
+        </Link>
+        <p className="desktop-only m-0 text-sm text-muted">A Leenkonnect company</p>
+        <nav className="desktop-only ml-auto flex items-center gap-1" aria-label="Main">
+          {publicLinks.map((link) => (
+            <Link key={link.href} href={link.href} className="nav-link" aria-current={pathname === link.href ? "page" : undefined}>
+              {link.label}
+            </Link>
+          ))}
+          <Link href="/apply" className="nav-link">
+            Teach
+          </Link>
+          {account ? (
+            <Link href={account.href} className="btn btn-primary ml-2">
+              {account.label}
+            </Link>
+          ) : (
+            <Link href="/login" className="btn btn-primary ml-2">
+              Log in
+            </Link>
+          )}
+        </nav>
+        <button type="button" className="btn btn-secondary mobile-only ml-auto px-3" aria-expanded={open} onClick={() => setMenuPath(pathname)}>
+          Menu
+        </button>
+      </div>
+      <dialog
+        ref={dialogRef}
+        className="menu"
+        aria-label="Menu"
+        onClose={() => setMenuPath(null)}
+        onClick={(event) => {
+          if (event.target === dialogRef.current) setMenuPath(null);
+        }}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <Logo />
+          <button type="button" className="btn btn-secondary px-3" onClick={() => setMenuPath(null)}>
+            Close
+          </button>
+        </div>
+        <nav className="grid" aria-label="Mobile">
+          {publicLinks.map((link) => (
+            <Link key={link.href} href={link.href} className="nav-link" onClick={() => setMenuPath(null)}>
+              {link.label}
+            </Link>
+          ))}
+          <Link href="/apply" className="nav-link" onClick={() => setMenuPath(null)}>
+            Teach
+          </Link>
+          {account ? (
+            <Link href={account.href} className="nav-link" onClick={() => setMenuPath(null)}>
+              {account.label}
+            </Link>
+          ) : (
+            <Link href="/login" className="nav-link" onClick={() => setMenuPath(null)}>
+              Log in
+            </Link>
+          )}
+          <Link href="/prototype" className="nav-link" onClick={() => setMenuPath(null)}>
+            All screens
+          </Link>
+        </nav>
+      </dialog>
+    </header>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="no-print mt-auto border-t border-line bg-white">
+      <div className="wrap grid gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <Logo />
+          <p className="mt-3 font-display text-lg font-bold">Learn. Build. Grow.</p>
+          <p className="hint mt-1">Your pathway into technology.</p>
+          <p className="mt-3 text-sm">A Leenkonnect company. SkillKonnect is owned by Leenkonnect Solutions and starts in Nigeria.</p>
+        </div>
+        <div>
+          <h2 className="text-base">Learn</h2>
+          <ul className="mt-2 grid gap-1 p-0">
+            <li><Link href="/catalogue">Course catalogue</Link></li>
+            <li><Link href="/pricing">Subscriptions</Link></li>
+            <li><Link href="/faq">FAQ and refunds</Link></li>
+            <li><Link href="/verify">Check a certificate</Link></li>
+          </ul>
+        </div>
+        <div>
+          <h2 className="text-base">Community and teaching</h2>
+          <ul className="mt-2 grid gap-1 p-0">
+            <li><Link href="/faq#community">WhatsApp community</Link></li>
+            <li><Link href="/apply">Apply to teach</Link></li>
+            <li><Link href="/help">Contact support</Link></li>
+          </ul>
+        </div>
+        <div>
+          <h2 className="text-base">Prototype</h2>
+          <p className="hint mt-2">Sample data only. No payment is taken. The sample clock is 15 Dec 2026 so due dates stay still.</p>
+          <ul className="mt-2 grid gap-1 p-0">
+            <li><Link href="/privacy">Privacy notice</Link></li>
+            <li><Link href="/terms">Terms of this prototype</Link></li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export function Workspace({
+  title,
+  lede,
+  children,
+}: {
+  title: string;
+  lede?: string;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const { role } = useDemo();
+  const links =
+    role === "instructor"
+      ? [
+          ["/instructor", "My courses"],
+          ["/instructor/submissions", "Submissions"],
+          ["/instructor/students", "Students"],
+          ["/instructor/cohorts", "Cohorts"],
+          ["/instructor/earnings", "Earnings"],
+        ]
+      : role === "course_manager"
+        ? [
+            ["/manage", "Overview"],
+            ["/manage/courses", "Course approvals"],
+            ["/manage/instructors", "Instructor applications"],
+            ["/manage/enrolments", "Enrolments"],
+            ["/manage/cohorts", "Cohorts"],
+          ]
+        : role === "admin"
+          ? [
+              ["/admin", "Overview"],
+              ["/admin/users", "Users"],
+              ["/admin/instructors", "Instructors"],
+              ["/admin/courses", "Courses"],
+              ["/admin/enrolments", "Enrolments"],
+              ["/admin/transactions", "Transactions"],
+              ["/admin/subscriptions", "Subscriptions"],
+              ["/admin/certificates", "Certificates"],
+              ["/admin/support", "Support"],
+              ["/admin/audit", "Audit log"],
+            ]
+          : [
+              ["/student", "Dashboard"],
+              ["/catalogue", "Catalogue"],
+              ["/student/certificates", "Certificates"],
+              ["/portfolio/ada-okafor", "Portfolio"],
+              ["/student/payments", "Payments"],
+              ["/student/profile", "Profile"],
+            ];
+
+  return (
+    <div className="wrap py-6">
+      <div className="workspace">
+        <nav className="no-print mb-4 flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible" aria-label="Section">
+          {links.map(([href, label]) => (
+            <Link key={href} href={href} className="side-link" aria-current={pathname === href ? "page" : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0">
+          <h1 className="text-3xl">{title}</h1>
+          {lede ? <p className="lede mt-2">{lede}</p> : null}
+          <div className="mt-5">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PageIntro({ title, lede, children }: { title: string; lede?: string; children?: React.ReactNode }) {
+  return (
+    <div className="wrap py-6">
+      <h1 className="text-3xl">{title}</h1>
+      {lede ? <p className="lede mt-2">{lede}</p> : null}
+      {children ? <div className="mt-5">{children}</div> : null}
+    </div>
+  );
+}
+
+export function useActor() {
+  const demo = useDemo();
+  return actorId(demo.role);
+}
+
+export type { Profile };
+
+export function StatusBadge({ status }: { status: string }) {
+  const label = status.replaceAll("_", " ");
+  const tone =
+    status === "published" || status === "graded" || status === "approved" || status === "paid" || status === "active" || status === "resolved" || status === "free" || status === "completed"
+      ? "badge-free"
+      : status === "under_review" || status === "revision_requested" || status === "waiting" || status === "pending" || status === "cancels_at_period_end"
+        ? "badge-amber"
+        : status === "archived" || status === "draft" || status === "not_started" || status === "suspended"
+          ? "badge-muted"
+          : status === "failed" || status === "returned" || status === "refunded"
+            ? "badge-red"
+            : "badge-outline";
+  return <span className={cx("badge capitalize", tone)}>{label}</span>;
+}

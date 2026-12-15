@@ -1,0 +1,15 @@
+SkillKonnect lab guide
+Slow-computer ticket
+Sample material for the prototype. Plain text, so it stays small to download.
+
+User
+A colleague in the Lagos office says, "This laptop has been painful since yesterday. I cannot work." They cannot say which task is slow.
+
+Write
+- The questions you would ask.
+- One safe Windows check, and what result would support your theory.
+- A ticket note.
+- A short update in the user's language.
+
+Do not start by deleting files, turning off security software, or reinstalling Windows.
+

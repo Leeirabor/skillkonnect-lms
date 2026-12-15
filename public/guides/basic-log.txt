@@ -1,0 +1,15 @@
+SkillKonnect lab guide
+Basic log investigation
+Sample material for the prototype. Plain text, so it stays small to download.
+
+These lines are fictional.
+
+09:14  Sign-in succeeded for ada.office from a known office address.
+09:16  Sign-in failed five times for ada.office from an unfamiliar address.
+09:17  Mailbox rule created to forward all mail outside the organisation.
+
+Steps
+1. Say what each line claims.
+2. Say which line you would show to a senior first.
+3. Do not add events that are not written down.
+

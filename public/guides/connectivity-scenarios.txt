@@ -1,0 +1,10 @@
+SkillKonnect lab guide
+Connectivity scenarios
+Sample material for the prototype. Plain text, so it stays small to download.
+
+1. The user cannot see the office Wi-Fi. Everyone else can.
+2. The user is connected, but websites will not open. Other office apps do.
+3. One laptop shows an address starting 169.254. The rest of the room is fine.
+
+For each, name the bucket (device, Wi-Fi, local network, DNS, internet, or one application), the first check, and the result that would change your mind.
+

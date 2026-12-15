@@ -1,0 +1,14 @@
+SkillKonnect lab guide
+Clarifying questions
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Complaint
+"Nothing on this computer works anymore."
+
+Steps
+1. Write the questions you would ask before you suggest a cause.
+2. Mark which answers would change your next step.
+3. Stop when you have a one-sentence problem statement.
+
+Do not invent a fix you have not tested.
+

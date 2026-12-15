@@ -1,0 +1,17 @@
+SkillKonnect lab guide
+Windows workstation health check
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Purpose
+Record what a Windows 10 or 11 workstation is doing, without changing admin settings.
+
+Steps
+1. Read the device name, edition and version from System Information.
+2. Open Task Manager and note anything using an unusual share of memory or disk.
+3. Check Storage and write down free space.
+4. Look at Windows Update for a pending restart.
+5. Note whether the signed-in account is a standard user or an administrator.
+6. Write five lines: what you checked, what you found, and what you would escalate.
+
+Stop if a step needs an administrator.
+

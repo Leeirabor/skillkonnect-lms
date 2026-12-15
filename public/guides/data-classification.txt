@@ -1,0 +1,14 @@
+SkillKonnect lab guide
+Data classification
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Label each item public, internal or confidential, and say how it should be shared.
+
+1. A public course leaflet.
+2. An internal staff rota.
+3. A spreadsheet of staff bank details.
+4. A list of passwords.
+
+Say which item you would refuse to move until a manager confirmed the request.
+Do not use real customer or staff lists.
+

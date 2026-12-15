@@ -1,0 +1,14 @@
+SkillKonnect lab guide
+Phishing detection
+Sample material for the prototype. Plain text, so it stays small to download.
+
+Do not invent a link to visit. These are descriptions.
+
+A. A message from "IT Support" asks for your password so a document will open. The address is a free mail account.
+B. Your manager's usual address asks you to pay a vendor today, and the account number is new.
+C. A delivery notice says a parcel is waiting and asks you to confirm a card.
+D. A colleague sends the weekly rota from their normal work address.
+E. A bank message says your account is locked and the link text does not match a bank you use.
+
+For each: the clues, what you would tell the user, and what you would not ask them to do.
+
