@@ -240,6 +240,13 @@ export async function courseImageAction(slug: string, form: FormData) {
   } catch (error) { return fail(error); }
 }
 
+export async function labGuideAction(lessonId: string, title: string, steps: string) {
+  try {
+    await saveLessonLabGuide((await viewer()).id, lessonId, title, steps);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+
 export async function videoAction(lessonId: string, form: FormData) {
   try {
     const file = form.get("file");
