@@ -1,7 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export function paymentsMode(): "paystack" | "simulated" {
-  return process.env.PAYSTACK_SECRET_KEY?.trim() ? "paystack" : "simulated";
+export type PaymentProvider = "flutterwave" | "payscrow";
+export type PaymentMode = PaymentProvider | "simulated";
+
+export function paymentsMode(): PaymentMode {
+  if (process.env.FLW_SECRET_KEY?.trim()) return "flutterwave";
+  if (process.env.PAYSCROW_BROKER_KEY?.trim()) return "payscrow";
+  return "simulated";
 }
 
 export function splitAmount(amountNaira: number, kind: "course" | "subscription"): { instructor: number; platform: number } {
@@ -10,38 +15,124 @@ export function splitAmount(amountNaira: number, kind: "course" | "subscription"
   return { instructor, platform: amountNaira - instructor };
 }
 
+function safeEqual(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export function verifyPaystackSignature(raw: string, signature: string | null): boolean {
   const secret = process.env.PAYSTACK_SECRET_KEY?.trim() ?? "";
   if (!secret || !signature) return false;
-  const digest = createHmac("sha512", secret).update(raw).digest("hex");
-  const left = Buffer.from(digest);
-  const right = Buffer.from(signature);
-  return left.length === right.length && timingSafeEqual(left, right);
+  return safeEqual(createHmac("sha512", secret).update(raw).digest("hex"), signature);
+}
+
+export function verifyFlutterwaveSignature(signature: string | null): boolean {
+  const secret = process.env.FLW_SECRET_HASH?.trim() ?? "";
+  return Boolean(secret && signature && safeEqual(secret, signature));
+}
+
+export function verifyPayScrowSignature(raw: Buffer, timestamp: string | null, signature: string | null): boolean {
+  const secret = process.env.PAYSCROW_WEBHOOK_SECRET?.trim() ?? "";
+  if (!secret || !timestamp || !signature || !/^\\d{1,12}$/.test(timestamp) || !/^sha256=[0-9a-f]{64}$/.test(signature)) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const digest = createHmac("sha256", secret).update(timestamp + ".").update(raw).digest("hex");
+  return safeEqual(digest, signature.slice(7));
+}
+
+export async function initializeFlutterwave(input: {
+  email: string; amountNaira: number; reference: string; callbackUrl: string; name: string;
+}): Promise<string> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) throw new Error("Flutterwave test credentials are not configured.");
+  const response = await fetch("https://api.flutterwave.com/v3/payments", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      tx_ref: input.reference,
+      amount: input.amountNaira,
+      currency: "NGN",
+      redirect_url: input.callbackUrl,
+      customer: { email: input.email, name: input.name },
+      customizations: { title: "SkillKonnect", description: "Course or subscription payment" },
+    }),
+  });
+  const body = await response.json() as { status?: string; data?: { link?: string }; message?: string };
+  if (!response.ok || body.status !== "success" || !body.data?.link) throw new Error(body.message || "Flutterwave could not start the payment.");
+  return body.data.link;
+}
+
+export async function verifyFlutterwaveTransaction(transactionId: string, reference: string, amountNaira: number): Promise<boolean> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret || !/^\\d+$/.test(transactionId)) return false;
+  const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  if (!response.ok) return false;
+  const body = await response.json() as { status?: string; data?: { status?: string; tx_ref?: string; currency?: string; amount?: number; charged_amount?: number } };
+  const data = body.data;
+  return body.status === "success" && data?.status === "successful" && data.tx_ref === reference &&
+    data.currency === "NGN" && Number(data.amount) >= amountNaira;
+}
+
+export async function initializePayScrow(input: {
+  reference: string; description: string; amountNaira: number; customerName: string; customerEmail: string; customerPhone: string;
+  merchantName: string; merchantEmail: string; merchantPhone: string; returnUrl: string; webhookUrl: string;
+}): Promise<{ url: string; transactionNumber: string }> {
+  const key = process.env.PAYSCROW_BROKER_KEY?.trim() ?? "";
+  if (!key) throw new Error("PayScrow Marketplace API key is not configured.");
+  const brokerEmail = process.env.PAYSCROW_BROKER_EMAIL?.trim() ?? "";
+  if (!brokerEmail || brokerEmail.toLowerCase() === input.customerEmail.toLowerCase() || brokerEmail.toLowerCase() === input.merchantEmail.toLowerCase()) {
+    throw new Error("Configure a PayScrow broker email that is different from the learner and merchant emails.");
+  }
+  if (input.customerEmail.toLowerCase() === input.merchantEmail.toLowerCase()) throw new Error("The learner and merchant must have different email addresses for PayScrow.");
+  const response = await fetch("https://api.payscrow.net/api/v3/marketplace/transactions/start", {
+    method: "POST",
+    headers: { BrokerApiKey: key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      transactionReference: input.reference,
+      merchantName: input.merchantName,
+      merchantPhoneNo: input.merchantPhone,
+      merchantEmailAddress: input.merchantEmail,
+      customerName: input.customerName,
+      customerEmailAddress: input.customerEmail,
+      customerPhoneNo: input.customerPhone,
+      currencyCode: "NGN",
+      merchantChargePercentage: 50,
+      returnUrl: input.returnUrl,
+      webhookNotificationUrl: input.webhookUrl,
+      items: [{ name: input.description, description: input.description, quantity: 1, price: input.amountNaira }],
+    }),
+  });
+  const body = await response.json() as { success?: boolean; data?: { paymentLink?: string; transactionNumber?: string }; message?: string; errors?: string[] };
+  if (!response.ok || !body.success || !body.data?.paymentLink || !body.data.transactionNumber) {
+    throw new Error(body.message || body.errors?.join(" ") || "PayScrow could not create the escrow order.");
+  }
+  return { url: body.data.paymentLink, transactionNumber: body.data.transactionNumber };
+}
+
+export async function verifyPayScrowStatus(transactionNumber: string): Promise<{ paid: boolean; inEscrow: boolean; inDispute: boolean }> {
+  const key = process.env.PAYSCROW_BROKER_KEY?.trim() ?? "";
+  if (!key) return { paid: false, inEscrow: false, inDispute: false };
+  const response = await fetch(`https://api.payscrow.net/api/v3/marketplace/transactions/${encodeURIComponent(transactionNumber)}/status`, {
+    headers: { BrokerApiKey: key },
+  });
+  if (!response.ok) return { paid: false, inEscrow: false, inDispute: false };
+  const body = await response.json() as { data?: { status?: string; inEscrow?: boolean; inDispute?: boolean } };
+  return { paid: body.data?.status === "Paid" || Boolean(body.data?.inEscrow), inEscrow: Boolean(body.data?.inEscrow), inDispute: Boolean(body.data?.inDispute) };
 }
 
 export async function initializePaystack(input: {
-  email: string;
-  amountNaira: number;
-  reference: string;
-  callbackUrl: string;
-  subaccount?: string;
-  metadata: Record<string, string>;
+  email: string; amountNaira: number; reference: string; callbackUrl: string; subaccount?: string; metadata: Record<string, string>;
 }): Promise<string> {
   const secret = process.env.PAYSTACK_SECRET_KEY?.trim() ?? "";
-  const payload: Record<string, unknown> = {
-    email: input.email,
-    amount: input.amountNaira * 100,
-    reference: input.reference,
-    callback_url: input.callbackUrl,
-    metadata: input.metadata,
-  };
+  if (!secret) throw new Error("Paystack is not configured.");
+  const payload: Record<string, unknown> = { email: input.email, amount: input.amountNaira * 100, reference: input.reference, callback_url: input.callbackUrl, metadata: input.metadata };
   if (input.subaccount) payload.subaccount = input.subaccount;
   const response = await fetch("https://api.paystack.co/transaction/initialize", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify(payload),
   });
-  const body = (await response.json()) as { status?: boolean; data?: { authorization_url?: string }; message?: string };
+  const body = await response.json() as { status?: boolean; data?: { authorization_url?: string }; message?: string };
   if (!response.ok || !body.data?.authorization_url) throw new Error(body.message || "Paystack did not start the payment.");
   return body.data.authorization_url;
 }
@@ -50,9 +141,7 @@ export async function refundPaystack(reference: string): Promise<void> {
   const secret = process.env.PAYSTACK_SECRET_KEY?.trim() ?? "";
   if (!secret) return;
   const response = await fetch("https://api.paystack.co/refund", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ transaction: reference }),
+    method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify({ transaction: reference }),
   });
   if (!response.ok) throw new Error("Paystack did not accept the refund.");
 }
