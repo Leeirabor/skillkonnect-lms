@@ -41,7 +41,7 @@ We collect only what we need to run SkillKonnect. **We do not collect your Natio
 | **Community and support** | Discussion board posts, reports, messages to support | You |
 | **Technical and analytics data** | IP address, device and browser type, pages visited, approximate location (city or country), session times, video playback events | Your device, cookies (see Cookie Policy) |
 | **Watermark and security logs** | The email shown in the video watermark, viewing logs, login history | Our Platform |
-| **Instructor data** (instructors only) | Name, contact details, professional background, portfolio, CV or portfolio, sample lesson, the outcome of an identity check against a government-issued photo ID (a copy of the ID itself is deleted within 30 days of our decision), Flutterwave-verified bank code, account number and account name, sales and payout records | The instructor, Flutterwave |
+| **Instructor data** (instructors only) | Name, contact details, professional background, portfolio, CV or portfolio, sample lesson, the outcome of an identity check against a government-issued photo ID (a copy of the ID itself is deleted within 30 days of our decision), Flutterwave-verified bank code, account number, account name and branch code where required, sales and payout records | The instructor, Flutterwave |
 
 **We do not store your card number, CVV or PIN.** Card details are entered on Flutterwave's hosted checkout and handled by Flutterwave.
 
