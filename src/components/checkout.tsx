@@ -121,7 +121,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated || (provider === "payscrow" && customerPhone.replace(/\\D/g, "").length < 7)} onClick={() => void pay()}>
+          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated || (provider === "payscrow" && customerPhone.replace(/\D/g, "").length < 7)} onClick={() => void pay()}>
             {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Payments unavailable" : provider === "payscrow" ? "Continue to PayScrow escrow" : "Continue to Flutterwave"}
           </button>
           <Link className="btn btn-secondary" href="/catalogue">
