@@ -134,6 +134,25 @@ export function Builder({ slug }: { slug: string }) {
                         Upload video
                       </button>
                     </form>
+                    <details className="sm:col-span-2">
+                      <summary className="cursor-pointer py-2 font-semibold">Lab guide (optional)</summary>
+                      <form className="card stack" onSubmit={async (event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        const result = await demo.saveLabGuide(lesson.id, String(data.get("labTitle") ?? ""), String(data.get("labSteps") ?? ""));
+                        setNote(result.ok ? "Lab guide saved to this lesson." : result.error);
+                      }}>
+                        <label className="field">
+                          <span>Practical title</span>
+                          <input name="labTitle" defaultValue={lesson.lab?.title ?? ""} placeholder="e.g. Configure a secure workstation" />
+                        </label>
+                        <label className="field">
+                          <span>Guided practical steps (one step per line)</span>
+                          <textarea name="labSteps" rows={5} defaultValue={lesson.lab?.steps.join("\n") ?? ""} placeholder={"Prepare the environment\nComplete the practical task\nCapture evidence and explain the result"} />
+                        </label>
+                        <button className="btn btn-secondary" type="submit">Save lab guide</button>
+                      </form>
+                    </details>
                   </li>
                 ))}
                 {demo.extras
