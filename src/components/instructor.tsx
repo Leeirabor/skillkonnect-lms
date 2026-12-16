@@ -55,7 +55,8 @@ export function Builder({ slug }: { slug: string }) {
   const modules = demo.curricula[slug] ?? [];
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? "");
   const [note, setNote] = useState("");
-  if (!course) return <Workspace title="Course not found"><p>That course is not in the sample data.</p></Workspace>;
+  const [moduleTitles, setModuleTitles] = useState<Record<string, string>>({});
+  if (!course) return <Workspace title="Course not found"><p>That course is not available.</p></Workspace>;
   const status = demo.courseStatus[slug];
   return (
     <Workspace title="Course builder" lede={course.title}>
@@ -68,7 +69,7 @@ export function Builder({ slug }: { slug: string }) {
           onSubmit={(event) => {
             event.preventDefault();
             demo.editCourse(slug, summary);
-            setNote("Summary saved in this browser.");
+            setNote("Summary saved.");
           }}
         >
           <label className="field">
@@ -79,13 +80,38 @@ export function Builder({ slug }: { slug: string }) {
             Save summary
           </button>
         </form>
+        <section className="card stack">
+          <h2>Course card image</h2>
+          {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="max-h-56 w-full rounded-xl object-cover" /> : <p className="hint">No course image uploaded yet.</p>}
+          <form className="flex flex-wrap items-center gap-2" onSubmit={async (event) => {
+            event.preventDefault();
+            const input = event.currentTarget.elements.namedItem("courseImage");
+            const file = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
+            if (!file) { setNote("Choose an image first."); return; }
+            const result = await demo.uploadCourseImage(slug, file);
+            setNote(result.ok ? "Course image uploaded." : result.error);
+          }}>
+            <input name="courseImage" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Course card image" />
+            <button className="btn btn-secondary" type="submit">Upload course image</button>
+          </form>
+          <p className="hint">Use JPG, PNG or WebP, up to 5 MB.</p>
+        </section>
         <section className="stack">
           <h2 className="text-2xl">Modules and lessons</h2>
           {modules.map((mod) => (
-            <article key={mod.id} className="card">
-              <h3>
-                Week {mod.week} · {mod.title}
-              </h3>
+            <article key={mod.id} className="card stack">
+              <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
+                event.preventDefault();
+                const value = (moduleTitles[mod.id] ?? mod.title).trim();
+                const result = await demo.renameModule(slug, mod.id, value);
+                setNote(result.ok ? "Module title updated." : result.error);
+              }}>
+                <label className="field min-w-0 flex-1">
+                  <span>Week {mod.week} module title</span>
+                  <input value={moduleTitles[mod.id] ?? mod.title} onChange={(event) => setModuleTitles((current) => ({ ...current, [mod.id]: event.target.value }))} maxLength={80} />
+                </label>
+                <button className="btn btn-secondary" type="submit">Save title</button>
+              </form>
               <ul className="mt-2 grid">
                 {mod.lessons.map((lesson) => (
                   <li key={lesson.id} className="grid gap-2 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
@@ -125,7 +151,7 @@ export function Builder({ slug }: { slug: string }) {
               if (!title.trim() || !moduleId) return;
               demo.addLesson(slug, moduleId, title.trim());
               setTitle("");
-              setNote("Lesson added for this browser. Open the course player to read it.");
+              setNote("Lesson added.");
             }}
           >
             <h3>Add a lesson</h3>
@@ -149,13 +175,8 @@ export function Builder({ slug }: { slug: string }) {
           </form>
         </section>
         <section className="card stack">
-          <h2>Materials</h2>
-          <p>Lab guides already linked from lessons are plain text files in this prototype. A real build would store them with the course.</p>
-          <ul className="bullets">
-            <li>Windows workstation health check</li>
-            <li>Phishing detection</li>
-            <li>Endpoint security checklist</li>
-          </ul>
+          <h2>Course resources</h2>
+          <p>Upload the course cover above and add lesson videos beside each lesson. Structured lab guides, practical activities and course documents are being added to the course builder.</p>
         </section>
         <div className="flex flex-wrap gap-2">
           <Link className="btn btn-secondary" href={`/instructor/courses/${slug}/assessments`}>
