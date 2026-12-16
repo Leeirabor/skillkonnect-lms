@@ -28,6 +28,10 @@ type UserRow = {
   payscrow_bank_code: string;
   payscrow_account_number: string;
   payscrow_account_name: string;
+  payout_bank_code: string;
+  payout_account_number: string;
+  payout_account_name: string;
+  payout_account_verified_at: string | null;
   date_of_birth: string | Date | null;
   portfolio_public: boolean;
   terms_version: string;
