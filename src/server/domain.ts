@@ -249,26 +249,6 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   try {
     if (mode === "flutterwave") {
       url = await initializeFlutterwave({ email: user.email, name: user.name, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference });
-    } else if (mode === "payscrow") {
-      const phone = process.env.PAYSCROW_MERCHANT_PHONE?.trim() ?? "";
-      const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
-      const customerPhone = input.customerPhone?.trim() ?? "";
-      if (!phone || customerPhone.replace(/\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
-      if (input.kind !== "course") throw new AppError("PayScrow escrow is currently available for course purchases only.");
-      const courseRows = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [input.slug ?? ""]));
-      const instructorId = courseRows[0]?.instructor_id;
-      const instructorRows = instructorId ? await asActor(service, () => sql<{ name: string; email: string; payscrow_bank_code: string; payscrow_account_number: string; payscrow_account_name: string }>("select name, email, payscrow_bank_code, payscrow_account_number, payscrow_account_name from users where id = $1", [instructorId])) : [];
-      const merchant = instructorRows[0];
-      const platformBankCode = process.env.PAYSCROW_LEENKONNECT_BANK_CODE?.trim() ?? "";
-      const platformAccountNumber = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NUMBER?.trim() ?? "";
-      const platformAccountName = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NAME?.trim() ?? "";
-      if (!merchant?.payscrow_bank_code || !/^\d{10}$/.test(merchant.payscrow_account_number) || !merchant.payscrow_account_name) throw new AppError("The instructor must save a valid PayScrow settlement bank account before this course can accept escrow payments.");
-      if (!platformBankCode || !/^\d{10}$/.test(platformAccountNumber) || !platformAccountName) throw new AppError("Leenkonnect's PayScrow settlement bank details are not configured.");
-      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, instructorShareNaira: shares.instructor, customerName: user.name, customerEmail: user.email, customerPhone, merchantName: merchant.name, merchantEmail: merchant.email, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook", merchantBankCode: merchant.payscrow_bank_code, merchantAccountNumber: merchant.payscrow_account_number, merchantAccountName: merchant.payscrow_account_name, platformBankCode, platformAccountNumber, platformAccountName });
-      url = order.url;
-      await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
-    } else {
-      url = await initializePaystack({ email: user.email, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference, subaccount: subaccount || undefined, metadata: { userId: user.id, kind: input.kind, slug: input.slug ?? "" } });
     }
   } catch (error) { throw new AppError(error instanceof Error ? error.message : "Payment could not start."); }
   return { mode, reference, url };
