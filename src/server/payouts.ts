@@ -135,17 +135,19 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
       });
       throw new Error(body.message || "Flutterwave did not accept the instructor transfer.");
     }
-    const providerStatus = String(body.data.status ?? "NEW").toUpperCase();
+    const transfer = body.data;
+    if (!transfer?.id) throw new Error("Flutterwave returned an incomplete transfer response. Check the transfer reference before retrying.");
+    const providerStatus = String(transfer.status ?? "NEW").toUpperCase();
     const status = providerStatus === "SUCCESSFUL" ? "paid" : providerStatus === "FAILED" ? "failed" : "processing";
     const applied = await asActor(service, () => sql<{ status: string }>(
       "update instructor_payouts set status = $2, transfer_fee = $3, transfer_amount = $4, transfer_id = $5, provider_status = $6, paid_at = case when $2 = 'paid' then now() else paid_at end where id = $1 and status = 'preparing' returning status",
-      [payoutId, status, Number(body.data?.fee ?? fee), transferAmount, String(body.data?.id), providerStatus],
+      [payoutId, status, Number(transfer.fee ?? fee), transferAmount, String(transfer.id), providerStatus],
     ));
     if (!applied.length) {
       const latest = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payoutId]));
       if (latest[0]?.status === "paid" || latest[0]?.status === "failed") {
         await recordAudit(admin.name, "Initiated instructor payout", transferReference);
-        return { status: latest[0].status, reference: transferReference, amount: transferAmount, fee: Number(body.data.fee ?? fee) };
+        return { status: latest[0].status, reference: transferReference, amount: transferAmount, fee: Number(transfer.fee ?? fee) };
       }
       throw new Error("The payout changed while Flutterwave was processing it. Review its current status before retrying.");
     }
