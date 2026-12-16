@@ -359,7 +359,7 @@ export function ApplyForm() {
     <div className="wrap py-8">
       <div className="mx-auto grid max-w-2xl gap-4">
         <h1 className="text-3xl">Teach on SkillKonnect</h1>
-        <p className="lede">Applying as {demo.profile.name}. You need approval before you teach. On an individual course purchase you receive 70% and SkillKonnect keeps 30%, through Paystack.</p>
+        <p className="lede">Applying as {demo.profile.name}. You need approval before you teach. On an individual course purchase you receive 70% and SkillKonnect keeps 30%, through Flutterwave, after course completion and the 7-day payout waiting period.</p>
         <form
           className="card stack"
           onSubmit={async (event) => {
