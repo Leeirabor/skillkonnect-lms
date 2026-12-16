@@ -348,7 +348,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   await assert.rejects(() => applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", false));
   await applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", true);
   const application = await asActor(service, () => sql<{ terms_version: string; terms_accepted_at: string }>("select terms_version, terms_accepted_at from applications where user_id = $1", [teenId]));
-  assert.equal(application[0]!.terms_version, "0.2");
+  assert.equal(application[0]!.terms_version, "0.3");
   assert.ok(application[0]!.terms_accepted_at);
 
   await registerAccount({
