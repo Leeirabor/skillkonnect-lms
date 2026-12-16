@@ -68,6 +68,16 @@ ol {
   margin-top: 0.35rem;
 }
 
+ol.legal-ol {
+  margin: 0;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+
+ol.legal-ol li + li {
+  margin-top: 0.35rem;
+}
+
 a {
   color: #0c5c52;
   text-underline-offset: 0.18em;
@@ -563,6 +573,36 @@ dialog.menu::backdrop {
   outline: 2px solid #20bfa9;
   outline-offset: -14px;
   padding: 1.5rem 1.25rem 1.75rem;
+}
+
+.legal-quote {
+  margin: 0;
+  border-left: 3px solid #20bfa9;
+  padding-left: 0.85rem;
+  color: #3e5168;
+}
+
+.legal-table-wrap {
+  overflow-x: auto;
+}
+
+.legal-table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.legal-table th,
+.legal-table td {
+  border: 1px solid #d5dee8;
+  padding: 0.55rem 0.7rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.legal-table th {
+  background: #f3f6f9;
 }
 
 .hero {

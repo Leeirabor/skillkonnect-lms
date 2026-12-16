@@ -57,7 +57,7 @@ The cookie banner keeps essential cookies on. Analytics cookies stay off until t
 
 Sign-up and an instructor application record terms version 0.2 and the time they were accepted.
 
-The legal pages show a draft header. Place the lawyer’s Markdown in `content/legal/` using the names `terms-of-use.md`, `privacy-policy.md`, `refund-policy.md`, `instructor-agreement.md`, `community-guidelines-and-academic-integrity.md` and `cookie-policy.md`. Until those files are in the build, the pages do not invent policy text.
+The legal pages show a draft header and the Markdown in `content/legal/`. Those drafts are pending lawyer review.
 
 ## Scripts
 
