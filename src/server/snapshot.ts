@@ -195,6 +195,7 @@ export async function loadSnapshot() {
         videoMinutes?: number;
         hasVideo: boolean;
         preview: boolean;
+        locked: boolean;
         lab?: { title: string; file: string; steps: string[] };
         quizId?: string;
         assignmentId?: string;
@@ -203,23 +204,38 @@ export async function loadSnapshot() {
     }>
   > = {};
   for (const mod of moduleRows.filter((row) => slugs.includes(String(row.course_slug)))) {
+    const courseLessons = lessonRows
+      .filter((lesson) => lesson.course_slug === mod.course_slug)
+      .sort((left, right) => {
+        const leftModule = moduleRows.find((item) => item.id === left.module_id);
+        const rightModule = moduleRows.find((item) => item.id === right.module_id);
+        return Number(leftModule?.position ?? 0) - Number(rightModule?.position ?? 0) || Number(left.position) - Number(right.position);
+      });
+    const course = visibleCourses.find((item) => item.slug === mod.course_slug);
+    const selfPaced = json<string[]>(course?.formats, []).includes("self_paced");
     const lessons = lessonRows
       .filter((lesson) => lesson.module_id === mod.id)
-      .map((lesson) => ({
+      .map((lesson) => {
+        const lessonIndex = courseLessons.findIndex((item) => item.id === lesson.id);
+        const previousId = lessonIndex > 0 ? String(courseLessons[lessonIndex - 1].id) : "";
+        const locked = role === "student" && selfPaced && Boolean(previousId) && !progress.some((item) => item.lesson_id === previousId);
+        return ({
         id: String(lesson.id),
         title: String(lesson.title),
         minutes: Number(lesson.minutes),
         kind: String(lesson.kind),
         objective: String(lesson.objective),
-        paragraphs: gate === "pending" && !lesson.preview ? ["This lesson opens after a parent or guardian confirms the account."] : json<string[]>(lesson.paragraphs, []),
+        paragraphs: locked ? ["Complete the previous lesson to unlock this lesson."] : gate === "pending" && !lesson.preview ? ["This lesson opens after a parent or guardian confirms the account."] : json<string[]>(lesson.paragraphs, []),
         videoMinutes: lesson.video_minutes == null ? undefined : Number(lesson.video_minutes),
-        hasVideo: gate === "pending" && !lesson.preview ? false : Boolean(lesson.video_public_id),
+        hasVideo: locked || (gate === "pending" && !lesson.preview) ? false : Boolean(lesson.video_public_id),
         preview: Boolean(lesson.preview),
-        lab: gate === "pending" && !lesson.preview ? undefined : lesson.lab_file ? { title: String(lesson.lab_title), file: String(lesson.lab_file), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
-        quizId: lesson.quiz_id ? String(lesson.quiz_id) : undefined,
-        assignmentId: lesson.assignment_id ? String(lesson.assignment_id) : undefined,
-        check: gate === "pending" && !lesson.preview ? undefined : lesson.check_prompt ? { prompt: String(lesson.check_prompt), answer: String(lesson.check_answer) } : undefined,
-      }));
+        locked,
+        lab: locked || (gate === "pending" && !lesson.preview) ? undefined : (lesson.lab_title || json<string[]>(lesson.lab_steps, []).length) ? { title: String(lesson.lab_title), file: String(lesson.lab_file ?? ""), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
+        quizId: !locked && lesson.quiz_id ? String(lesson.quiz_id) : undefined,
+        assignmentId: !locked && lesson.assignment_id ? String(lesson.assignment_id) : undefined,
+        check: locked || (gate === "pending" && !lesson.preview) ? undefined : lesson.check_prompt ? { prompt: String(lesson.check_prompt), answer: String(lesson.check_answer) } : undefined,
+      });
+      });
     const bucket = curricula[String(mod.course_slug)] ?? [];
     bucket.push({ id: String(mod.id), title: String(mod.title), week: Number(mod.week), outcome: String(mod.outcome), lessons });
     curricula[String(mod.course_slug)] = bucket;
