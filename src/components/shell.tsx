@@ -66,7 +66,6 @@ export function Header() {
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const open = menuPath === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const home = homes[demo.role];
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -217,7 +216,7 @@ export function Workspace({
           ["/instructor/students", "Students"],
           ["/instructor/cohorts", "Cohorts"],
           ["/instructor/earnings", "Earnings"],
-          ["/student/profile", "Payout account"],
+          ["/profile", "Profile and payout account"],
         ]
       : role === "support_officer"
         ? [
@@ -231,6 +230,7 @@ export function Workspace({
             ["/manage/instructors", "Instructor applications"],
             ["/manage/enrolments", "Enrolments"],
             ["/manage/cohorts", "Cohorts"],
+            ["/profile", "Profile"],
           ]
         : role === "admin"
           ? [
@@ -246,6 +246,7 @@ export function Workspace({
               ["/admin/support", "Support"],
               ["/admin/audit", "Audit log"],
               ["/admin/settings", "Prices and settings"],
+              ["/profile", "Profile"],
             ]
           : [
               ["/student", "Dashboard"],
@@ -253,7 +254,7 @@ export function Workspace({
               ["/student/certificates", "Certificates"],
               [`/portfolio/${demo.profile.slug || "me"}`, "Portfolio"],
               ["/student/payments", "Payments"],
-              ["/student/profile", "Profile"],
+              ["/profile", "Profile"],
             ];
 
   return (
