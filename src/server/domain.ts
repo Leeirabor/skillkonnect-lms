@@ -765,6 +765,7 @@ export async function updateProfile(userId: string, input: { name: string; locat
     verifiedAt = new Date().toISOString();
   }
   await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt]));
+  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt) };
 }
 
 export async function changePassword(userId: string, current: string, next: string) {
