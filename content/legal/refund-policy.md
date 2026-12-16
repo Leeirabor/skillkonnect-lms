@@ -1,5 +1,5 @@
 > **DRAFT FOR REVIEW BY A NIGERIAN LAWYER. NOT YET IN FORCE. DO NOT PUBLISH.**
-> Draft v0.2, updated 16 December 2026 with Elisha Irabor's decisions. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
+> Draft v0.3, updated 16 December 2026 for Flutterwave payments. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
 
 # SkillKonnect Refund Policy
 
@@ -21,7 +21,7 @@ This policy explains when you can get a refund for a purchase on SkillKonnect, o
 | **Monthly or annual subscription** | Cancel anytime; cancellation takes effect at the **end of the current period**. **No refund** for a period that has started, except billing errors |
 | **Duplicate or wrong charge** | **Full refund**, always |
 
-All approved refunds are for the **full amount you paid, including VAT**. SkillKonnect absorbs the Paystack fees.
+All approved refunds are for the **full amount you paid, including VAT**. SkillKonnect absorbs payment processing fees.
 | **Free course** | Nothing to refund |
 
 ## 2. Self-paced courses
@@ -90,16 +90,16 @@ We will not give a refund:
 ## 9. How to request a refund
 
 1. Email **[support@skillkonnect.app — to be created]** (or use the refund request form in your account) from the email address on your account.
-2. Include your **full name**, the **course or plan**, the **date of purchase**, the **Paystack transaction reference** (in your receipt email) and the **reason** for the request.
+2. Include your **full name**, the **course or plan**, the **date of purchase**, the **Flutterwave transaction reference** (in your receipt email) and the **reason** for the request.
 3. We will acknowledge your request within **2 working days** and tell you our decision within **5 working days**.
 
 ## 10. How and when you get your money back
 
-10.1 Approved refunds are sent **back to the original payment method through Paystack** (for example, the same card or bank account).
+10.1 Approved refunds are sent **back to the original payment method through Flutterwave** (for example, the same card or bank account).
 
 10.2 Refunds usually reach you within **5 to 10 working days** after approval. The exact time depends on your bank or card issuer.
 
-10.3 **You get back the full amount you paid, including VAT.** SkillKonnect absorbs the Paystack transaction fees; we do not deduct them from your refund. If you used a discount code, the amount you paid is the discounted amount.
+10.3 **You get back the full amount you paid, including VAT.** SkillKonnect absorbs Flutterwave processing fees; we do not deduct them from your refund. If you used a discount code, the amount you paid is the discounted amount.
 
 10.4 Partial refunds (for example the 50% cohort refund) are a share of the full amount you paid, including VAT.
 
@@ -111,7 +111,7 @@ Please contact us before raising a dispute or chargeback with your bank, as we c
 
 ## 12. Instructor courses
 
-Refunds for courses created by outside instructors follow this same policy. When we refund a learner, the instructor's share of that sale is reversed under the Instructor Agreement, and SkillKonnect absorbs the Paystack fees. None of this affects the amount you get back.
+Refunds for courses created by outside instructors follow this same policy. When we refund a learner, the instructor's share of that sale is reversed under the Instructor Agreement, and SkillKonnect absorbs Flutterwave processing fees. None of this affects the amount you get back.
 
 ## 13. Contact
 
