@@ -75,7 +75,17 @@ export function CourseQueue() {
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
               </div>
               <h2>{course.title}</h2>
-              <p className="hint">{course.category} · {course.instructorName}</p>
+              <p className="hint">{course.category} · {course.instructorName}</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const file = new FormData(form).get("image") as File | null;
+                if (file && file.size) void demo.uploadCourseImage(course.slug, file);
+                form.reset();
+              }}>
+                <label className="field"><span>Course image</span><input name="image" type="file" accept="image/*" required /></label>
+                <button className="btn btn-secondary" type="submit">Upload / replace image</button>
+              </form>
               <div className="flex flex-wrap gap-2">
                 <Link className="btn btn-secondary" href={`/courses/${course.slug}`}>
                   Preview
