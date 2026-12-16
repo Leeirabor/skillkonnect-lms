@@ -251,10 +251,9 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       url = await initializeFlutterwave({ email: user.email, name: user.name, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference });
     } else if (mode === "payscrow") {
       const phone = process.env.PAYSCROW_MERCHANT_PHONE?.trim() ?? "";
-      const merchantEmail = process.env.PAYSCROW_MERCHANT_EMAIL?.trim() ?? "";
       const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
       const customerPhone = input.customerPhone?.trim() ?? "";
-      if (!phone || !merchantEmail || customerPhone.replace(/\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
+      if (!phone || customerPhone.replace(/\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
       if (input.kind !== "course") throw new AppError("PayScrow escrow is currently available for course purchases only.");
       const courseRows = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [input.slug ?? ""]));
       const instructorId = courseRows[0]?.instructor_id;
