@@ -494,6 +494,7 @@ export function Earnings() {
               <div key={item.id} className="border-t pt-3">
                 <p><strong>{item.description}</strong> · {naira(item.amountNaira)}</p>
                 <p className="hint">{item.status} {item.eligibleOn ? "· eligible from " + formatWhen(item.eligibleOn) : "· awaiting course completion"}</p>
+                {item.rejectionReason ? <p className="error">{item.rejectionReason}</p> : null}
               </div>
             ))}
           </section>
