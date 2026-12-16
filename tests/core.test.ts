@@ -233,16 +233,9 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
       priceNaira: 7500, subscriptionEligible: false, publish: true,
     });
     await asActor(service, () => sql("update courses set instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
-    await asActor(service, () => sql(
-      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, instructor_share, platform_share, mode)
-       values ('payout-payment', $1, 'PSK-payout-test', 'Payout test course', 8063, 7500, 563, 'paid', 'course', $2, 5250, 2813, 'flutterwave')`,
-      [learnerRows[0]!.id, courseSlug],
-    ));
-    await asActor(service, () => sql(
-      "insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira, status, eligible_on) values ('earning-payout-test', 'payout-payment', $1, $2, 5250, 'pending', now() - interval '1 day')",
-      [instructorId, courseSlug],
-    ));
     let transferReference = "";
+    let paymentReference = "";
+    let paymentAmount = 0;
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/v3/accounts/resolve")) {
@@ -257,13 +250,39 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         assert.equal(body.amount, 5240);
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, status: "NEW", fee: 10 } }), { status: 200 });
       }
+      if (url.endsWith("/v3/payments")) {
+        return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/123456/verify")) {
+        return new Response(JSON.stringify({
+          status: "success",
+          data: { status: "successful", tx_ref: paymentReference, currency: "NGN", amount: paymentAmount },
+        }), { status: 200 });
+      }
       return new Response(JSON.stringify({ status: "error", message: "Unexpected request" }), { status: 404 });
     };
+    const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
+    paymentReference = checkout.reference;
+    const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number }>("select id, amount_naira from payments where reference = $1", [paymentReference]));
+    paymentAmount = Number(paymentRows[0]!.amount_naira);
+    const chargeEvent = JSON.stringify({
+      event: "charge.completed",
+      data: { id: 123456, tx_ref: paymentReference, status: "successful", currency: "NGN", amount: paymentAmount },
+    });
+    await applyFlutterwaveEvent(chargeEvent, "test_flutterwave_webhook_hash");
+    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string }>(
+      "select id, amount_naira, status from instructor_earnings where payment_id = $1",
+      [paymentRows[0]!.id],
+    ));
+    assert.equal(earnedRows.length, 1);
+    assert.equal(Number(earnedRows[0]!.amount_naira), 5250);
+    assert.equal(earnedRows[0]!.status, "pending");
+    await asActor(service, () => sql("update instructor_earnings set eligible_on = now() - interval '1 day' where id = $1", [earnedRows[0]!.id]));
     const initiated = await createInstructorPayout(admin[0]!.id, instructorId, "http://localhost/api/flutterwave/webhook");
     assert.equal(initiated.status, "processing");
     assert.equal(initiated.amount, 5240);
     assert.ok(transferReference.startsWith("SKP-"));
-    const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = 'payout-payment'"));
+    const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(processing[0]!.status, "processing");
     await applyFlutterwaveEvent(JSON.stringify({
       event: "transfer.completed",
