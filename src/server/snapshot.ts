@@ -90,6 +90,28 @@ export async function loadSnapshot() {
   const subscriptions = await asActor(service, () =>
     sql<Record<string, unknown>>(staff ? "select * from subscriptions" : "select * from subscriptions where user_id = $1", staff ? [] : [userId || "none"]),
   );
+  const payoutRows = role === "admin"
+    ? await asActor(service, () => sql<Record<string, unknown>>("select p.*, u.name as instructor_name from instructor_payouts p join users u on u.id = p.instructor_id order by p.created_at desc"))
+    : instructor
+      ? await asActor(service, () => sql<Record<string, unknown>>("select * from instructor_payouts where instructor_id = $1 order by created_at desc", [userId]))
+      : [];
+  const payoutBalanceRows = role === "admin"
+    ? await asActor(service, () => sql<Record<string, unknown>>(
+        `select e.instructor_id, u.name, sum(e.amount_naira)::int as available_naira
+         from instructor_earnings e join users u on u.id = e.instructor_id
+         join payments p on p.id = e.payment_id
+         where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid'
+         group by e.instructor_id, u.name having sum(e.amount_naira) >= 5000 order by u.name`,
+      ))
+    : [];
+  const earningsRows = instructor
+    ? await asActor(service, () => sql<Record<string, unknown>>(
+        `select e.*, p.description, p.created_at as payment_date
+         from instructor_earnings e join payments p on p.id = e.payment_id
+         where e.instructor_id = $1 order by e.created_at desc`,
+        [userId],
+      ))
+    : [];
   const applications = await asActor(service, () =>
     sql<Record<string, unknown>>(
       staff ? "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id order by a.created_at desc" : "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id where a.user_id = $1",
@@ -335,9 +357,10 @@ export async function loadSnapshot() {
       bio: user?.bio ?? "",
       slug: user?.public_slug ?? "",
       subaccount: user?.paystack_subaccount ?? "",
-      payscrowBankCode: user?.payscrow_bank_code ?? "",
-      payscrowAccountNumber: user?.payscrow_account_number ?? "",
-      payscrowAccountName: user?.payscrow_account_name ?? "",
+      payoutBankCode: user?.payout_bank_code ?? "",
+      payoutAccountNumber: user?.payout_account_number ?? "",
+      payoutAccountName: user?.payout_account_name ?? "",
+      payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },
     viewer: { gate, under18 },
@@ -390,6 +413,34 @@ export async function loadSnapshot() {
       mode: String(row.mode),
       instructorShare: Number(row.instructor_share),
       platformShare: Number(row.platform_share),
+    })),
+    payouts: payoutRows.map((row) => ({
+      id: String(row.id),
+      instructorId: String(row.instructor_id),
+      instructorName: String(row.instructor_name ?? user?.name ?? ""),
+      grossAmount: Number(row.gross_amount),
+      transferFee: Number(row.transfer_fee),
+      transferAmount: Number(row.transfer_amount),
+      status: String(row.status),
+      reference: String(row.transfer_reference),
+      transferId: row.transfer_id ? String(row.transfer_id) : "",
+      providerStatus: String(row.provider_status ?? ""),
+      failureReason: String(row.failure_reason ?? ""),
+      date: iso(row.created_at),
+      paidAt: row.paid_at ? iso(row.paid_at) : "",
+    })),
+    payoutBalances: payoutBalanceRows.map((row) => ({
+      instructorId: String(row.instructor_id),
+      instructorName: String(row.name),
+      availableNaira: Number(row.available_naira),
+    })),
+    earnings: earningsRows.map((row) => ({
+      id: String(row.id),
+      description: String(row.description),
+      amountNaira: Number(row.amount_naira),
+      status: String(row.status),
+      eligibleOn: row.eligible_on ? iso(row.eligible_on) : "",
+      date: iso(row.payment_date),
     })),
     subscriptions: subscriptions.map((row) => ({
       id: String(row.id),
