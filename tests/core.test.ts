@@ -238,6 +238,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     let transferReference = "";
     let paymentReference = "";
     let paymentAmount = 0;
+    let providerTransferStatus = "NEW";
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/v3/banks/NG")) {
@@ -256,7 +257,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, status: "NEW", fee: 10 } }), { status: 200 });
       }
       if (url.endsWith("/v3/transfers/987654")) {
-        return new Response(JSON.stringify({ status: "success", data: { status: "NEW", fee: 10 } }), { status: 200 });
+        return new Response(JSON.stringify({ status: "success", data: { id: 987654, reference: transferReference, status: providerTransferStatus, fee: 10 } }), { status: 200 });
       }
       if (url.endsWith("/v3/payments")) {
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
@@ -296,6 +297,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     assert.equal(await refreshInstructorPayout(admin[0]!.id, payoutRows[0]!.id), "PROCESSING");
     const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(afterPendingRefresh[0]!.status, "processing");
+    providerTransferStatus = "SUCCESSFUL";
     await applyFlutterwaveEvent(JSON.stringify({
       event: "transfer.completed",
       data: { id: 987654, reference: transferReference, status: "SUCCESSFUL" },
