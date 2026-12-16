@@ -350,6 +350,7 @@ export async function recordRefund(actorId: string, paymentId: string, billingEr
   if (!decision.ok) throw new AppError(decision.reason);
   const refundTotal = Number(payment.amount_naira);
   if (payment.mode === "paystack") await refundPaystack(String(payment.reference));
+  else if (payment.mode === "flutterwave" || payment.mode === "payscrow") throw new AppError("This provider refund must be completed and reconciled with the provider before recording it in SkillKonnect.");
   await asActor(service, () => sql("update payments set status = 'refunded', refund_reason = $2 where id = $1", [paymentId, decision.reason]));
   const payer = await asActor(service, () => sql<{ email: string }>("select email from users where id = $1", [payment.user_id]));
   if (payer[0]) {
