@@ -312,11 +312,25 @@ export async function manuallyReconcileInstructorPayout(actorId: string, payoutI
   const rows = await asActor(service, () => sql<{ id: string; transfer_reference: string; status: string }>("select id, transfer_reference, status from instructor_payouts where id = $1", [payoutId]));
   const payout = rows[0];
   if (!payout || payout.status !== "needs_review") throw new Error("Only a payout awaiting manual review can be reconciled this way.");
-  await asActor(service, async () => {
-    await sql("update instructor_payouts set status = $2, provider_status = $3, admin_note = $4, failure_reason = case when $2 = 'failed' then $4 else '' end, paid_at = case when $2 = 'paid' then coalesce(paid_at, now()) else paid_at end where id = $1", [payoutId, outcome, outcome === "paid" ? "MANUALLY_CONFIRMED_SUCCESS" : "MANUALLY_CONFIRMED_FAILURE", note]);
-    if (outcome === "paid") await sql("update instructor_earnings set status = 'paid' where payout_id = $1", [payoutId]);
-    else await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
-  });
+  const changed = await asActor(service, () => sql<{ id: string }>(
+    `with updated as (
+       update instructor_payouts
+       set status = $2, provider_status = $3, admin_note = $4,
+           failure_reason = case when $2 = 'failed' then $4 else '' end,
+           paid_at = case when $2 = 'paid' then coalesce(paid_at, now()) else paid_at end
+       where id = $1 and status = 'needs_review'
+       returning id
+     ),
+     earnings as (
+       update instructor_earnings
+       set status = $2, payout_id = case when $2 = 'failed' then null else payout_id end
+       where payout_id in (select id from updated)
+       returning id
+     )
+     select id from updated`,
+    [payoutId, outcome, outcome === "paid" ? "MANUALLY_CONFIRMED_SUCCESS" : "MANUALLY_CONFIRMED_FAILURE", note],
+  ));
+  if (!changed.length) throw new Error("The payout changed before reconciliation could be saved.");
   await recordAudit(admin.name, outcome === "paid" ? "Manually confirmed instructor payout" : "Manually confirmed failed instructor payout", payout.transfer_reference + ": " + note);
   return outcome;
 }
