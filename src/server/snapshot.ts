@@ -34,7 +34,7 @@ export async function loadSnapshot() {
   const settings = await readSettings();
   const gate = await accountGate(user);
   const under18 = gate !== "adult";
-  const staff = role === "admin" || role === "course_manager" || role === "support_officer";
+  const staff = role === "admin" || role === "course_manager";
   const instructor = role === "instructor";
   const courseRows = await asActor(service, () => sql<Record<string, unknown>>("select * from courses order by title"));
   const visibleCourses = courseRows.filter((course) => {
@@ -141,7 +141,7 @@ export async function loadSnapshot() {
           ),
         )
       : [];
-  const support = staff
+  const support = role === "admin" || role === "support_officer"
     ? await asActor(service, () => sql<Record<string, unknown>>("select * from support_requests order by opened_on desc"))
     : [];
   const audit = role === "admin" ? await asActor(service, () => sql<Record<string, unknown>>("select * from audit_log order by created_at desc limit 80")) : [];
