@@ -1,11 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export type PaymentProvider = "flutterwave" | "payscrow";
+export type PaymentProvider = "flutterwave";
 export type PaymentMode = PaymentProvider | "simulated";
 
 export function paymentsMode(): PaymentMode {
   if (process.env.FLW_SECRET_KEY?.trim()) return "flutterwave";
-  if (process.env.PAYSCROW_BROKER_KEY?.trim()) return "payscrow";
   return "simulated";
 }
 
