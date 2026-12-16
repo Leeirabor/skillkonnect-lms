@@ -229,6 +229,10 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const shares = splitAmount(priced.net, input.kind);
   const platformShare = priced.total - shares.instructor;
   const mode = paymentsMode();
+  // Never allow a missing production credential to fall back to free simulated enrolment.
+  if (mode === "simulated" && process.env.NODE_ENV === "production") {
+    throw new AppError("Flutterwave is not configured. Please try again later.");
+  }
   await asActor(service, () =>
     sql(
       `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
@@ -264,9 +268,24 @@ export async function fulfilPayment(reference: string) {
       vat_naira: number;
     }>("select * from payments where reference = $1", [reference]),
   );
-  const payment = rows[0];
-  if (!payment || payment.status === "paid") return;
-  await asActor(service, () => sql("update payments set status = 'paid' where reference = $1 and status = 'pending'", [reference]));
+  // Claim the pending payment atomically. Webhooks and the browser return can
+  // arrive together, so only the request that changes pending -> paid may fulfil it.
+  const claimed = await asActor(service, () =>
+    sql<{
+      id: string;
+      user_id: string;
+      status: string;
+      kind: "course" | "subscription";
+      course_slug: string | null;
+      plan_id: string | null;
+      description: string;
+      amount_naira: number;
+      net_naira: number;
+      vat_naira: number;
+    }>("update payments set status = 'paid' where reference = $1 and status = 'pending' returning *", [reference]),
+  );
+  const payment = claimed[0];
+  if (!payment) return;
   const user = await mustUser(payment.user_id);
   if (payment.kind === "course" && payment.course_slug) await writeEnrolment(user.id, payment.course_slug, "purchase");
   if (payment.kind === "subscription" && payment.plan_id) {
