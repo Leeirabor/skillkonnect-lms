@@ -1,6 +1,7 @@
 "use client";
 
 import { brand } from "@/lib/copy";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
@@ -12,27 +13,7 @@ export default function HomePage() {
   const showCommunity = !demo.viewer.under18;
   return (
     <>
-      <section className="hero">
-        <div className="wrap grid items-center gap-10 py-12 md:grid-cols-2 md:py-16">
-          <div className="relative z-10">
-            <p className="text-sm font-semibold tracking-wide text-white">A Leenkonnect company</p>
-            <h1 className="mt-4 max-w-xl font-display text-4xl font-bold tracking-tight text-white sm:text-6xl">
-              Build practical tech skills. Grow your future.
-            </h1>
-            <p className="mt-5 max-w-lg text-lg text-white">
-              Learn technology through practical, beginner-friendly courses designed to help you build real workplace skills.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link className="btn btn-on-dark" href="/catalogue">Explore courses</Link>
-              <Link className="btn btn-on-dark-ghost" href="/signup">Get started</Link>
-            </div>
-          </div>
-          <div className="relative">
-            <img src={published.find((course) => course.imageUrl)?.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=85"} alt="Learner studying technology on a laptop" className="h-64 w-full rounded-2xl object-cover shadow-2xl md:h-96" />
-            <div className="absolute -bottom-4 -left-3 rounded-xl bg-white px-4 py-3 font-semibold text-navy shadow-lg sm:left-4">Learn. Build. Grow.</div>
-          </div>
-        </div>
-      </section>
+      <HeroCarousel />
 
       <section className="wrap py-12">
         <h2 className="text-3xl">Courses you can open today</h2>
