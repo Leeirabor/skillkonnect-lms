@@ -352,8 +352,8 @@ export async function cancelAction() {
 
 export async function profileAction(input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string }) {
   try {
-    await updateProfile((await viewer()).id, input);
-    return { ok: true as const };
+    const result = await updateProfile((await viewer()).id, input);
+    return { ok: true as const, ...result };
   } catch (error) {
     return fail(error);
   }
