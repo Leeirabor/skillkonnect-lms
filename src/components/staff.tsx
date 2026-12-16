@@ -274,6 +274,32 @@ export function TransactionsAdmin() {
             ) : null}
           </article>
         ))}
+        <section className="card stack">
+          <h2>Instructor payouts</h2>
+          <p className="hint">Eligible balances include completed courses after the 7-day release period. Minimum payout is ₦5,000. Transfer fees are deducted from the instructor share.</p>
+          {demo.payoutBalances.length === 0 ? <p>No instructor balances are currently eligible for payout.</p> : null}
+          {demo.payoutBalances.map((item) => (
+            <article key={item.instructorId} className="border-t pt-3">
+              <p><strong>{item.instructorName}</strong> · {naira(item.availableNaira)} available</p>
+              <button type="button" className="btn btn-primary mt-2" onClick={async () => {
+                if (!window.confirm("Initiate a Flutterwave bank transfer for " + item.instructorName + " from the eligible balance of " + naira(item.availableNaira) + "?")) return;
+                const result = await demo.payInstructor(item.instructorId);
+                setMessage(result.ok ? "Transfer submitted to Flutterwave. Check the payout status below." : result.error);
+              }}>Approve and pay</button>
+            </article>
+          ))}
+          <h3 className="mt-3">Payout history</h3>
+          {demo.payouts.length === 0 ? <p>No payouts have been initiated.</p> : null}
+          {demo.payouts.map((item) => (
+            <article key={item.id} className="border-t pt-3">
+              <p><strong>{item.instructorName}</strong> · {naira(item.grossAmount)} gross · {item.status}</p>
+              <p className="hint">Instructor receives {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference} · {item.providerStatus || "Awaiting provider status"}</p>
+              {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
+              {item.status === "processing" && item.transferId ? <button type="button" className="btn btn-secondary mt-2" onClick={async () => { const result = await demo.refreshPayout(item.id); setMessage(result.ok ? "Flutterwave transfer status: " + result.status : result.error); }}>Check transfer status</button> : null}
+              {item.status === "needs_review" ? <p className="notice mt-2">Check Flutterwave Dashboard using this transfer reference before taking further action. Do not initiate another transfer yet.</p> : null}
+            </article>
+          ))}
+        </section>
         {message ? <p role="status">{message}</p> : null}
       </div>
     </Workspace>
