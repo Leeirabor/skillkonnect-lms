@@ -90,8 +90,17 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
 
   const payoutRows = await asActor(service, () => sql<{ gross_amount: number }>("select gross_amount from instructor_payouts where id = $1", [payoutId]));
   const grossAmount = Number(payoutRows[0]?.gross_amount ?? 0);
+  let fee: number;
   try {
-    const fee = await flutterwaveTransferFee(grossAmount);
+    fee = await flutterwaveTransferFee(grossAmount);
+  } catch (error) {
+    await asActor(service, async () => {
+      await sql("update instructor_payouts set status = 'failed', failure_reason = $2 where id = $1", [payoutId, error instanceof Error ? error.message : "Flutterwave fee quote failed."]);
+      await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
+    });
+    throw error;
+  }
+  try {
     const transferAmount = grossAmount - fee;
     if (transferAmount < 1) throw new Error("The transfer fee is greater than the instructor's available share.");
     const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
