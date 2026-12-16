@@ -506,7 +506,7 @@ export function Earnings() {
               {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
             </article>
           ))}
-          <Link className="btn btn-secondary" href="/student/profile">Manage payout bank account</Link>
+          <Link className="btn btn-secondary" href="/profile">Manage payout bank account</Link>
         </section>
         {demo.earnings.length > 0 ? (
           <section className="card stack">
