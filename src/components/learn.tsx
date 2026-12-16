@@ -123,13 +123,13 @@ export function CourseHome({ slug }: { slug: string }) {
         </Link>
       </div>
       <section className="stack">
-        <h2 className="text-2xl">Assignments</h2>
+        <h2 className="text-2xl">Assignments and practical projects</h2>
         {mine.map((item) => {
           const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId);
           return (
             <Link key={item.id} className="card" href={`/learn/${slug}/assignment/${item.id}`}>
               <span className="font-semibold">{item.title}</span>
-              <span className="mt-1 block text-sm text-muted">{item.due ? `Due ${formatWhen(item.due)}` : `Due ${item.dueDays ?? "a set number of"} days after you enrol`} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
+              <span className="mt-1 block text-sm text-muted">{item.kind === "lab" ? "Guided practical lab" : item.kind === "capstone" ? "Final capstone project" : "Module assignment"} · {item.due ? `Due ${formatWhen(item.due)}` : `Due ${item.dueDays ?? "a set number of"} days after you enrol`} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
             </Link>
           );
         })}
@@ -418,6 +418,7 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
         <Link href={`/learn/${slug}`}>Back to the course</Link>
       </p>
       <h1 className="text-3xl">{assignment.title}</h1>
+      <p className="hint">{assignment.kind === "lab" ? "Guided practical lab · submit your evidence for instructor review." : assignment.kind === "capstone" ? "Final capstone project." : "Module assignment."}</p>
       <p>{assignment.objective}</p>
       <p className="font-semibold">Status: {(submission?.status ?? "not_started").replaceAll("_", " ")}</p>
       <p>{used} of {limit} submissions used. That is the original submission plus {Math.max(0, limit - 1)} resubmissions.</p>
