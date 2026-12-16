@@ -125,7 +125,10 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
       }),
     });
     const body = await response.json() as { status?: string; message?: string; data?: { id?: number; status?: string; fee?: number } };
-    if (!response.ok || body.status !== "success" || !body.data?.id) {
+    if (response.status >= 500 || (response.ok && body.status === "success" && !body.data?.id)) {
+      throw new Error(body.message || "Flutterwave's transfer response is uncertain. Check the transfer reference in Flutterwave Dashboard before retrying.");
+    }
+    if (!response.ok || body.status !== "success") {
       await asActor(service, async () => {
         await sql("update instructor_payouts set status = 'failed', failure_reason = $2, transfer_fee = $3, transfer_amount = $4 where id = $1", [payoutId, body.message || "Flutterwave rejected the transfer.", fee, transferAmount]);
         await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
@@ -134,8 +137,19 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
     }
     const providerStatus = String(body.data.status ?? "NEW").toUpperCase();
     const status = providerStatus === "SUCCESSFUL" ? "paid" : providerStatus === "FAILED" ? "failed" : "processing";
+    const applied = await asActor(service, () => sql<{ status: string }>(
+      "update instructor_payouts set status = $2, transfer_fee = $3, transfer_amount = $4, transfer_id = $5, provider_status = $6, paid_at = case when $2 = 'paid' then now() else paid_at end where id = $1 and status = 'preparing' returning status",
+      [payoutId, status, Number(body.data?.fee ?? fee), transferAmount, String(body.data?.id), providerStatus],
+    ));
+    if (!applied.length) {
+      const latest = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payoutId]));
+      if (latest[0]?.status === "paid" || latest[0]?.status === "failed") {
+        await recordAudit(admin.name, "Initiated instructor payout", transferReference);
+        return { status: latest[0].status, reference: transferReference, amount: transferAmount, fee: Number(body.data.fee ?? fee) };
+      }
+      throw new Error("The payout changed while Flutterwave was processing it. Review its current status before retrying.");
+    }
     await asActor(service, async () => {
-      await sql("update instructor_payouts set status = $2, transfer_fee = $3, transfer_amount = $4, transfer_id = $5, provider_status = $6, paid_at = case when $2 = 'paid' then now() else paid_at end where id = $1", [payoutId, status, Number(body.data?.fee ?? fee), transferAmount, String(body.data?.id), providerStatus]);
       if (status === "paid") await sql("update instructor_earnings set status = 'paid' where payout_id = $1", [payoutId]);
       if (status === "failed") await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
     });
