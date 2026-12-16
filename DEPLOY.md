@@ -25,7 +25,7 @@ Set variables in the Render service's **Environment** page. Never commit real ke
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Persistent PostgreSQL connection string. Required in production. |
-| `DATABASE_URL_UNPOOLED` | Direct or session connection used by the migration runner. Set this if the provider supplies a separate migration connection. |
+| `MIGRATION_DATABASE_URL` | Dedicated database-owner connection string used only by production schema migrations. Required in production; keep `DATABASE_URL` restricted for normal application access. |
 | `APP_URL` | Public application origin, without a trailing slash (for example, `https://skillkonnect.onrender.com`). |
 | `FLW_SECRET_KEY` | Flutterwave API secret. Use a test key during testing. |
 | `FLW_SECRET_HASH` | The webhook secret hash configured in Flutterwave Dashboard. This is not the API secret key. |
@@ -38,11 +38,11 @@ Paystack and PayScrow variables are legacy/dormant. They are not active checkout
 
 ## Database migrations
 
-The build command runs `npm run build`, which executes the Next.js production build and then `scripts/migrate.mjs`. The migration runner applies any new SQL files in `migrations/` and records them in `schema_migrations`. It uses an advisory lock to prevent two builds from applying the same migration simultaneously.
+The build command runs `npm run build`, which executes the Next.js production build and then `scripts/migrate.mjs`. In production, the migration runner requires `MIGRATION_DATABASE_URL` and uses that dedicated database-owner connection to apply SQL files and record them in `schema_migrations`. The runtime application continues to use the restricted `DATABASE_URL`. Locally, the migration runner may fall back to `DATABASE_URL`. It uses an advisory lock to prevent two builds from applying the same migration simultaneously.
 
 Keep migrations additive. Do not edit a migration that has already been applied to the production database; add a new numbered migration instead.
 
-Before the first production deployment, confirm that `DATABASE_URL` is set and that Render can reach the database during the build. Back up the database before applying schema changes.
+Before a production deployment, confirm both `DATABASE_URL` and `MIGRATION_DATABASE_URL` are set, that the migration credential belongs to the correct Supabase project, and that Render can reach the database during the build. Back up the database before applying schema changes.
 
 ## Flutterwave checkout
 
