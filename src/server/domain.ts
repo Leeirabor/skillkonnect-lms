@@ -260,8 +260,9 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
 }
 
 export async function fulfilPayment(reference: string) {
-  // Claim the pending payment atomically. Webhooks and the browser return can
-  // arrive together, so only the request that changes pending -> paid may fulfil it.
+  // Claim payment and grant its entitlement in one database statement. If
+  // enrolment or subscription creation fails, PostgreSQL rolls the payment
+  // status and instructor earnings back together so a provider retry can heal it.
   const claimed = await asActor(service, () =>
     sql<{
       id: string;
@@ -285,26 +286,37 @@ export async function fulfilPayment(reference: string) {
          from claimed p join courses c on c.slug = p.course_slug
          where p.kind = 'course' and p.mode = 'flutterwave' and c.instructor_id is not null and p.instructor_share > 0
          on conflict (payment_id) do nothing
+         returning id
+       ),
+       enrolled as (
+         insert into enrolments (id, user_id, course_slug, access, status)
+         select $3, p.user_id, p.course_slug, 'purchase', 'active'
+         from claimed p where p.kind = 'course' and p.course_slug is not null
+         on conflict (user_id, course_slug) do update
+           set access = excluded.access, status = 'active', started_on = now()
+         returning id
+       ),
+       expired as (
+         update subscriptions s set status = 'expired'
+         from claimed p
+         where p.kind = 'subscription' and s.user_id = p.user_id
+           and s.status in ('active', 'cancels_at_period_end')
+         returning s.id
+       ),
+       subscribed as (
+         insert into subscriptions (id, user_id, plan_id, status, renews_on)
+         select $4, p.user_id, p.plan_id, 'active',
+           now() + case when p.plan_id = 'annual' then interval '12 months' else interval '1 month' end
+         from claimed p where p.kind = 'subscription' and p.plan_id is not null
+         returning id
        )
        select * from claimed`,
-      [reference, nid()],
+      [reference, nid(), nid(), nid()],
     ),
   );
   const payment = claimed[0];
   if (!payment) return;
   const user = await mustUser(payment.user_id);
-  if (payment.kind === "course" && payment.course_slug) {
-    await writeEnrolment(user.id, payment.course_slug, "purchase");
-    await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.payment_id = $3 and exists (select 1 from certificates c where c.user_id = $1 and c.course_slug = $2)", [user.id, payment.course_slug, payment.id]));
-  }
-  if (payment.kind === "subscription" && payment.plan_id) {
-    const renews = new Date();
-    renews.setUTCMonth(renews.getUTCMonth() + (payment.plan_id === "annual" ? 12 : 1));
-    await asActor(service, () => sql("update subscriptions set status = 'expired' where user_id = $1 and status in ('active', 'cancels_at_period_end')", [user.id]));
-    await asActor(service, () =>
-      sql("insert into subscriptions (id, user_id, plan_id, status, renews_on) values ($1,$2,$3,'active',$4)", [nid(), user.id, payment.plan_id, renews.toISOString()]),
-    );
-  }
   const net = Number(payment.net_naira || payment.amount_naira);
   const vat = Number(payment.vat_naira || 0);
   const total = Number(payment.amount_naira);
