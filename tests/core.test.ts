@@ -243,7 +243,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
       [instructorId, courseSlug],
     ));
     let transferReference = "";
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/v3/accounts/resolve")) {
         return new Response(JSON.stringify({ status: "success", data: { account_name: "Course Instructor", account_number: "0123456789" } }), { status: 200 });
