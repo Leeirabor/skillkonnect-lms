@@ -410,6 +410,25 @@ export async function recordRefund(actorId: string, paymentId: string, billingEr
   return decision.reason;
 }
 
+async function assertPreviousLessonComplete(user: UserRow, lessonId: string, courseSlug: string) {
+  if (user.role === "admin" || user.role === "course_manager" || user.role === "instructor") return;
+  const courseRows = await asActor(service, () => sql<{ formats: unknown }>("select formats from courses where slug = $1", [courseSlug]));
+  const formats = parseJson<string[]>(courseRows[0]?.formats, []);
+  if (!formats.includes("self_paced")) return;
+  const lessons = await asActor(service, () => sql<{ id: string }>(
+    `select l.id from lessons l join modules m on m.id = l.module_id
+     where l.course_slug = $1 order by m.position, l.position`,
+    [courseSlug],
+  ));
+  const index = lessons.findIndex((row) => row.id === lessonId);
+  if (index <= 0) return;
+  const previous = await asActor(service, () => sql(
+    "select lesson_id from lesson_progress where user_id = $1 and lesson_id = $2",
+    [user.id, lessons[index - 1].id],
+  ));
+  if (!previous.length) throw new AppError("Complete the previous lesson before opening this one.");
+}
+
 export async function toggleLesson(userId: string, lessonId: string) {
   const user = await mustUser(userId);
   assertActive(user);
@@ -418,7 +437,10 @@ export async function toggleLesson(userId: string, lessonId: string) {
   await assertEnrolled(user, lesson.course_slug);
   const existing = await asActor(service, () => sql("select lesson_id from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
   if (existing.length) await asActor(service, () => sql("delete from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
-  else await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+  else {
+    await assertPreviousLessonComplete(user, lessonId, lesson.course_slug);
+    await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+  }
   await maybeCertify(userId, lesson.course_slug);
 }
 
@@ -673,6 +695,7 @@ export async function lessonPlayback(userId: string | null, lessonId: string, qu
   if (!previewOnly) {
     await assertCanStudy(user);
     await assertEnrolled(user, lesson.course_slug);
+    await assertPreviousLessonComplete(user, lessonId, lesson.course_slug);
   }
   if (!lesson.video_public_id) return null;
   const provider = lesson.video_provider === "bunny" || lesson.video_provider === "cloudinary-upload" ? lesson.video_provider : "cloudinary";
