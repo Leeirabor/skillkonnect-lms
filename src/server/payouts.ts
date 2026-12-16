@@ -276,7 +276,7 @@ export async function listFlutterwaveBanks(): Promise<Array<{ id: string; code: 
 
 export async function listFlutterwaveBranches(bankId: string): Promise<Array<{ code: string; name: string }>> {
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
-  if (!secret || !/^\\d+$/.test(bankId)) return [];
+  if (!secret || !/^\d+$/.test(bankId)) return [];
   const url = "https://api.flutterwave.com/v3/banks/" + encodeURIComponent(bankId) + "/branches";
   const response = await fetch(url, { headers: { Authorization: "Bearer " + secret } });
   const body = await response.json() as { status?: string; data?: Array<{ branch_code?: string; branch_name?: string }> };
