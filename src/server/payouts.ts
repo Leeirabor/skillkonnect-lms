@@ -228,3 +228,15 @@ export async function manuallyReconcileInstructorPayout(actorId: string, payoutI
   await recordAudit(admin.name, outcome === "paid" ? "Manually confirmed instructor payout" : "Manually confirmed failed instructor payout", payout.transfer_reference + ": " + note);
   return outcome;
 }
+
+export async function listFlutterwaveBanks(): Promise<Array<{ code: string; name: string }>> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) return [];
+  const response = await fetch("https://api.flutterwave.com/v3/banks/NG", { headers: { Authorization: `Bearer ${secret}` } });
+  const body = await response.json() as { status?: string; data?: Array<{ code?: string; name?: string }> };
+  if (!response.ok || body.status !== "success" || !Array.isArray(body.data)) return [];
+  return body.data
+    .filter((bank) => Boolean(bank.code && bank.name))
+    .map((bank) => ({ code: String(bank.code), name: String(bank.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
