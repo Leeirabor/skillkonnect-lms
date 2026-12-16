@@ -349,7 +349,7 @@ export async function cancelAction() {
   }
 }
 
-export async function profileAction(input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) {
+export async function profileAction(input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean; payscrowBankCode: string; payscrowAccountNumber: string; payscrowAccountName: string }) {
   try {
     await updateProfile((await viewer()).id, input);
     return { ok: true as const };
