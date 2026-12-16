@@ -223,9 +223,14 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
   const [prompt, setPrompt] = useState("");
   const [kind, setKind] = useState<"multiple_choice" | "true_false">("multiple_choice");
   const [note, setNote] = useState("");
+  const [workTitle, setWorkTitle] = useState("");
+  const [workInstructions, setWorkInstructions] = useState("");
+  const [workKind, setWorkKind] = useState<"assignment" | "lab" | "capstone">("assignment");
+  const [workModule, setWorkModule] = useState(demo.curricula[slug]?.[0]?.id ?? "");
+  const [dueDays, setDueDays] = useState("14");
   if (!course) return <Workspace title="Course not found"><p>Missing course.</p></Workspace>;
   return (
-    <Workspace title="Quizzes and assignments" lede={course.title}>
+    <Workspace title="Assessments and practical work" lede={course.title}>
       <div className="stack">
         <p>Pass mark is fixed at 70% for this prototype. The late rule is 10% per day, and nothing is accepted after 3 days.</p>
         <section className="stack">
@@ -289,11 +294,12 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
           ) : null}
         </section>
         <section className="stack">
-          <h2 className="text-2xl">Assignments</h2>
+          <h2 className="text-2xl">Assignments, guided labs and capstones</h2>
           {courseTasks.map((item) => (
             <article key={item.id} className="card stack">
               <h3>{item.title}</h3>
-              <p>Due {formatWhen(item.due)}</p>
+              <p className="hint">{item.kind === "lab" ? "Guided practical lab" : item.kind === "capstone" ? "End-of-course capstone" : "Module assignment"} · {item.moduleId ? demo.curricula[slug]?.find((mod) => mod.id === item.moduleId)?.title ?? "Module" : "End of course"}</p>
+              <p>Due {item.due ? formatWhen(item.due) : "after enrolment"}</p>
               <ul className="bullets">
                 {item.instructions.map((line) => (
                   <li key={line}>{line}</li>
@@ -302,6 +308,42 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
               <p className="hint">Learners can send text and a file. Resubmission is allowed inside the late window.</p>
             </article>
           ))}
+          <form className="card stack" onSubmit={async (event) => {
+            event.preventDefault();
+            if (!workTitle.trim() || !workInstructions.trim()) return;
+            const result = await demo.addTask(slug, workTitle.trim(), workInstructions.trim(), Number(dueDays), workKind === "capstone" ? undefined : workModule, workKind);
+            setNote(result.ok ? "Practical work added to the course." : result.error);
+            if (result.ok) { setWorkTitle(""); setWorkInstructions(""); }
+          }}>
+            <h3>Add practical work</h3>
+            <label className="field">
+              <span>Type</span>
+              <select value={workKind} onChange={(event) => setWorkKind(event.target.value as "assignment" | "lab" | "capstone")}>
+                <option value="assignment">Assignment — mini project for a module</option>
+                <option value="lab">Guided lab — practical activity with instructor review</option>
+                <option value="capstone">Capstone — final end-of-course project</option>
+              </select>
+            </label>
+            {workKind !== "capstone" ? <label className="field">
+              <span>Module</span>
+              <select value={workModule} onChange={(event) => setWorkModule(event.target.value)} required>
+                {(demo.curricula[slug] ?? []).map((mod) => <option key={mod.id} value={mod.id}>{mod.title}</option>)}
+              </select>
+            </label> : <p className="hint">Capstones are listed at the end of the course.</p>}
+            <label className="field">
+              <span>Title</span>
+              <input value={workTitle} onChange={(event) => setWorkTitle(event.target.value)} required minLength={3} />
+            </label>
+            <label className="field">
+              <span>Instructions and expected submission (one item per line)</span>
+              <textarea value={workInstructions} onChange={(event) => setWorkInstructions(event.target.value)} rows={5} required />
+            </label>
+            <label className="field">
+              <span>Days after enrolment to submit</span>
+              <input type="number" min={1} max={365} value={dueDays} onChange={(event) => setDueDays(event.target.value)} required />
+            </label>
+            <button className="btn btn-primary" type="submit">Add practical work</button>
+          </form>
         </section>
         {note ? <p role="status">{note}</p> : null}
       </div>
