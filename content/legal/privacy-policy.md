@@ -36,7 +36,7 @@ We collect only what we need to run SkillKonnect. **We do not collect your Natio
 | **Guardian consent records** (learners aged 13 to 17 only) | Date and time the consent email was sent and confirmed, the email address that confirmed, IP address and device at confirmation, version of the Terms accepted, and any withdrawal of consent with its date | Our Platform |
 | **Learning records** | Courses you enrol in, lessons watched, progress, completion status | Our Platform |
 | **Assessment data** | Quiz answers and scores, assignment and project submissions, marks, feedback, late penalties, academic integrity findings | You, instructors, our Platform |
-| **Payment metadata** | Transaction reference, amount, VAT, currency, date, status, plan, payment channel and refund records | Flutterwave |
+| **Payment metadata** | Transaction reference, amount, VAT, currency, date, status, plan and refund records | Flutterwave |
 | **Certificate data** | Name on certificate, course, instructor, date issued, certificate ID, portfolio items you choose to show | Our Platform, you |
 | **Community and support** | Discussion board posts, reports, messages to support | You |
 | **Technical and analytics data** | IP address, device and browser type, pages visited, approximate location (city or country), session times, video playback events | Your device, cookies (see Cookie Policy) |
