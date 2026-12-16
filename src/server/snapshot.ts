@@ -439,6 +439,7 @@ export async function loadSnapshot() {
       description: String(row.description),
       amountNaira: Number(row.amount_naira),
       status: String(row.status),
+      rejectionReason: String(row.rejection_reason ?? ""),
       eligibleOn: row.eligible_on ? iso(row.eligible_on) : "",
       date: iso(row.payment_date),
     })),
