@@ -71,7 +71,7 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
       from instructor_earnings e
       join payments p on p.id = e.payment_id
       where e.instructor_id = $2 and e.status = 'pending' and e.payout_id is null
-        and e.eligible_on <= now() and p.status = 'paid'
+        and e.eligible_on <= now() and p.status = 'paid' and p.mode = 'flutterwave'
       order by e.eligible_on, e.created_at
       for update of e skip locked
     ),
@@ -205,7 +205,7 @@ export async function rejectInstructorEarnings(actorId: string, instructorId: st
   const note = reason.trim();
   if (note.length < 5) throw new Error("Enter a clear reason of at least 5 characters.");
   const rows = await asActor(service, () => sql<{ id: string }>(
-    "update instructor_earnings set status = 'rejected', rejection_reason = $2 where instructor_id = $1 and status = 'pending' and payout_id is null and eligible_on <= now() and exists (select 1 from payments p where p.id = instructor_earnings.payment_id and p.status = 'paid') returning id",
+    "update instructor_earnings set status = 'rejected', rejection_reason = $2 where instructor_id = $1 and status = 'pending' and payout_id is null and eligible_on <= now() and exists (select 1 from payments p where p.id = instructor_earnings.payment_id and p.status = 'paid' and p.mode = 'flutterwave') returning id",
     [instructorId, note],
   ));
   if (!rows.length) throw new Error("There is no eligible instructor balance to reject.");
