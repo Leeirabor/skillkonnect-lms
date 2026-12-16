@@ -58,7 +58,7 @@ export async function sql<T = Record<string, unknown>>(text: string, params: unk
 async function ready(): Promise<void> {
   if (databaseUrl !== "") return;
   const building = process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (process.env.NODE_ENV === "production" && !building && process.env.SK_DB !== "memory") {
+  if (process.env.NODE_ENV === "production" && !building) {
     throw new Error("DATABASE_URL is required in production. Refusing to start with temporary in-memory storage.");
   }
   if (published && !building) {
