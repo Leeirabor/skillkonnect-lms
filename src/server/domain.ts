@@ -4,7 +4,7 @@ import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
 import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPayScrowStatus, verifyPaystackSignature } from "@/server/payments";
-import { applyFlutterwaveTransferEvent, resolveFlutterwaveAccount } from "@/server/payouts";
+import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBranches, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -32,6 +32,7 @@ type UserRow = {
   payout_account_number: string;
   payout_account_name: string;
   payout_account_verified_at: string | null;
+  payout_branch_code: string;
   date_of_birth: string | Date | null;
   portfolio_public: boolean;
   terms_version: string;
@@ -758,22 +759,34 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
   const bankCode = input.payoutBankCode.trim();
   const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
+  let branchCode = input.payoutBranchCode.trim();
   let accountName = "";
   let verifiedAt: string | null = null;
   if (bankCode || accountNumber) {
     if (!/^\d{3,8}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) throw new AppError("Enter a valid Flutterwave bank code and 10-digit Nigerian account number.");
     const rows = await asActor(service, () => sql<{ role: string }>("select role from users where id = $1", [userId]));
     if (rows[0]?.role !== "instructor" && rows[0]?.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
+    const selectedBank = (await listFlutterwaveBanks()).find((bank) => bank.code === bankCode);
+    if (!selectedBank) throw new AppError("Select a bank supported by Flutterwave.");
+    if (selectedBank.hasBranches) {
+      if (!branchCode) throw new AppError("Select the branch for this bank.");
+      const branches = await listFlutterwaveBranches(selectedBank.id);
+      if (!branches.some((branch) => branch.code === branchCode)) throw new AppError("Select a valid branch for this bank.");
+    } else {
+      branchCode = "";
+    }
     accountName = await resolveFlutterwaveAccount(bankCode, accountNumber);
     verifiedAt = new Date().toISOString();
+  } else {
+    branchCode = "";
   }
-  await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt]));
-  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt) };
+  await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9, payout_branch_code = $10 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode]));
+  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt), payoutBranchCode: branchCode };
 }
 
 export async function changePassword(userId: string, current: string, next: string) {
