@@ -341,20 +341,6 @@ export function Profile() {
           <input className="mt-1 h-5 w-5" type="checkbox" checked={profile.portfolioPublic} onChange={(event) => setProfile({ ...profile, portfolioPublic: event.target.checked })} />
           <span>Show my portfolio page. It stays off until you turn it on.</span>
         </label>
-        {demo.realRole === "instructor" ? (
-          <section className="stack border-t pt-4">
-            <h2>PayScrow settlement bank account</h2>
-            <p className="hint">Your 70% instructor share is routed here after escrow release. Enter the bank code provided by PayScrow.</p>
-            <label className="field"><span>PayScrow bank code</span><input value={profile.payscrowBankCode} onChange={(event) => setProfile({ ...profile, payscrowBankCode: event.target.value })} required /></label>
-            <label className="field"><span>Account number</span><input inputMode="numeric" maxLength={10} value={profile.payscrowAccountNumber} onChange={(event) => setProfile({ ...profile, payscrowAccountNumber: event.target.value })} required /></label>
-            <label className="field"><span>Account name</span><input value={profile.payscrowAccountName} onChange={(event) => setProfile({ ...profile, payscrowAccountName: event.target.value })} required /></label>
-          </section>
-        ) : null}
-        <label className="field">
-          <span>Paystack subaccount code</span>
-          <input value={profile.subaccount} onChange={(event) => setProfile({ ...profile, subaccount: event.target.value })} placeholder="ACCT_..." />
-          <span className="hint">Instructors only. Create the subaccount in Paystack with a 30% charge so SkillKonnect keeps 30%.</span>
-        </label>
         <button className="btn btn-primary" type="submit">
           Save profile
         </button>
