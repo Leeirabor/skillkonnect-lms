@@ -189,27 +189,38 @@ export async function refreshInstructorPayout(actorId: string, payoutId: string)
   const rows = await asActor(service, () => sql<{ id: string; status: string; transfer_id: string | null; transfer_reference: string }>("select id, status, transfer_id, transfer_reference from instructor_payouts where id = $1", [payoutId]));
   const payout = rows[0];
   if (!payout) throw new Error("Payout not found.");
+  // Paid and failed are terminal states. Never let a later refresh reverse them.
+  if (payout.status === "paid" || payout.status === "failed") return payout.status.toUpperCase();
   if (!payout.transfer_id) throw new Error("This payout has no Flutterwave transfer ID. It needs manual review in Flutterwave Dashboard using reference " + payout.transfer_reference + ".");
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
   const response = await fetch(`https://api.flutterwave.com/v3/transfers/${encodeURIComponent(payout.transfer_id)}`, { headers: { Authorization: `Bearer ${secret}` } });
   const body = await response.json() as { status?: string; message?: string; data?: { status?: string; fee?: number } };
   if (!response.ok || body.status !== "success" || !body.data?.status) throw new Error(body.message || "Flutterwave could not retrieve the transfer status.");
   const providerStatus = body.data.status.toUpperCase();
-  if (providerStatus === "SUCCESSFUL") {
-    await asActor(service, async () => {
-      await sql("update instructor_payouts set status = 'paid', provider_status = $2, transfer_fee = coalesce($3, transfer_fee), paid_at = coalesce(paid_at, now()) where id = $1", [payoutId, providerStatus, body.data?.fee ?? null]);
-      await sql("update instructor_earnings set status = 'paid' where payout_id = $1", [payoutId]);
-    });
-  } else if (providerStatus === "FAILED") {
-    await asActor(service, async () => {
-      await sql("update instructor_payouts set status = 'failed', provider_status = $2, failure_reason = 'Flutterwave reported transfer failure.' where id = $1", [payoutId, providerStatus]);
-      await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
-    });
-  } else {
-    await asActor(service, () => sql("update instructor_payouts set provider_status = $2 where id = $1", [payoutId, providerStatus]));
-  }
+  const nextStatus = providerStatus === "SUCCESSFUL" ? "paid" : providerStatus === "FAILED" ? "failed" : payout.status;
+  await asActor(service, () => sql(
+    `with changed as (
+       update instructor_payouts
+       set status = $2, provider_status = $3,
+           transfer_fee = coalesce($4, transfer_fee),
+           failure_reason = case when $2 = 'failed' then 'Flutterwave reported transfer failure.' else failure_reason end,
+           paid_at = case when $2 = 'paid' then coalesce(paid_at, now()) else paid_at end
+       where id = $1 and status not in ('paid', 'failed')
+       returning id, status
+     ),
+     earnings as (
+       update instructor_earnings
+       set status = case when (select status from changed) = 'paid' then 'paid' else 'pending' end,
+           payout_id = case when (select status from changed) = 'failed' then null else payout_id end
+       where payout_id in (select id from changed)
+       returning id
+     )
+     select id from changed`,
+    [payoutId, nextStatus, providerStatus, body.data.fee ?? null],
+  ));
+  const latest = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payoutId]));
   await recordAudit(admin.name, "Checked instructor payout", payout.transfer_reference);
-  return providerStatus;
+  return latest[0]?.status.toUpperCase() ?? providerStatus;
 }
 
 export async function applyFlutterwaveTransferEvent(event: { event?: string; data?: { id?: number | string; status?: string; reference?: string } }) {
@@ -218,17 +229,29 @@ export async function applyFlutterwaveTransferEvent(event: { event?: string; dat
   const payout = rows[0];
   if (!payout) return false;
   const status = String(event.data.status ?? "").toUpperCase();
-  if (status === "SUCCESSFUL") {
-    await asActor(service, async () => {
-      await sql("update instructor_payouts set status = 'paid', provider_status = $2, paid_at = coalesce(paid_at, now()) where id = $1", [payout.id, status]);
-      await sql("update instructor_earnings set status = 'paid' where payout_id = $1", [payout.id]);
-    });
-  } else if (status === "FAILED") {
-    await asActor(service, async () => {
-      await sql("update instructor_payouts set status = 'failed', provider_status = $2, failure_reason = 'Flutterwave reported transfer failure.' where id = $1", [payout.id, status]);
-      await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payout.id]);
-    });
-  }
+  if (status !== "SUCCESSFUL" && status !== "FAILED") return true;
+  const nextStatus = status === "SUCCESSFUL" ? "paid" : "failed";
+  // A terminal payout cannot be downgraded by a delayed or duplicate webhook.
+  // Update the ledger in the same statement as the payout state transition.
+  await asActor(service, () => sql(
+    `with changed as (
+       update instructor_payouts
+       set status = $2, provider_status = $3,
+           failure_reason = case when $2 = 'failed' then 'Flutterwave reported transfer failure.' else failure_reason end,
+           paid_at = case when $2 = 'paid' then coalesce(paid_at, now()) else paid_at end
+       where id = $1 and status not in ('paid', 'failed')
+       returning id, status
+     ),
+     earnings as (
+       update instructor_earnings
+       set status = case when (select status from changed) = 'paid' then 'paid' else 'pending' end,
+           payout_id = case when (select status from changed) = 'failed' then null else payout_id end
+       where payout_id in (select id from changed)
+       returning id
+     )
+     select id from changed`,
+    [payout.id, nextStatus, status],
+  ));
   return true;
 }
 
