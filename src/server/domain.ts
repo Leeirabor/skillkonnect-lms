@@ -3,7 +3,7 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializeFlutterwave, initializePayScrow, initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { initializeFlutterwave, initializePayScrow, initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPayScrowStatus, verifyPaystackSignature } from "@/server/payments";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -326,6 +326,25 @@ export async function applyPayScrowEvent(raw: Buffer, timestamp: string | null, 
   const payment = rows[0];
   if (!payment || payment.mode !== "payscrow" || payment.provider_reference !== event.transactionNumber || event.currency !== "NGN" || Number(event.amountPaid) < Number(payment.amount_naira)) return;
   await fulfilPayment(event.externalReference);
+}
+
+export async function confirmPaymentReturn(reference: string, transactionId = ""): Promise<boolean> {
+  if (!reference) return false;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string; status: string; provider_reference: string }>("select amount_naira, mode, status, provider_reference from payments where reference = $1", [reference]));
+  const payment = rows[0];
+  if (!payment) return false;
+  if (payment.status === "paid") return true;
+  if (payment.mode === "flutterwave" && transactionId) {
+    const valid = await verifyFlutterwaveTransaction(transactionId, reference, Number(payment.amount_naira));
+    if (valid) await fulfilPayment(reference);
+    return valid;
+  }
+  if (payment.mode === "payscrow" && payment.provider_reference) {
+    const status = await verifyPayScrowStatus(payment.provider_reference);
+    if (status.paid && status.inEscrow && !status.inDispute) await fulfilPayment(reference);
+    return status.paid && status.inEscrow && !status.inDispute;
+  }
+  return false;
 }
 
 export async function recordRefund(actorId: string, paymentId: string, billingError = false) {
