@@ -4,7 +4,9 @@ export type PaymentProvider = "flutterwave";
 export type PaymentMode = PaymentProvider | "simulated";
 
 export function paymentsMode(): PaymentMode {
-  if (process.env.FLW_SECRET_KEY?.trim()) return "flutterwave";
+  const secret = process.env.FLW_SECRET_KEY?.trim();
+  const webhookHash = process.env.FLW_SECRET_HASH?.trim();
+  if (secret && webhookHash) return "flutterwave";
   return "simulated";
 }
 
