@@ -269,7 +269,7 @@ export async function applyFlutterwaveTransferEvent(event: { event?: string; dat
   const nextStatus = status === "SUCCESSFUL" ? "paid" : "failed";
   // A terminal payout cannot be downgraded by a delayed or duplicate webhook.
   // Update the ledger in the same statement as the payout state transition.
-  await asActor(service, () => sql(
+  const changed = await asActor(service, () => sql<{ id: string }>(
     `with changed as (
        update instructor_payouts
        set status = $2, provider_status = $3,
@@ -288,6 +288,12 @@ export async function applyFlutterwaveTransferEvent(event: { event?: string; dat
      select id from changed`,
     [payout.id, nextStatus, status],
   ));
+  if (!changed.length) {
+    const latest = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payout.id]));
+    if (latest[0]?.status !== "paid" && latest[0]?.status !== "failed") {
+      throw new Error("Flutterwave confirmed a final transfer state, but the payout ledger was not updated.");
+    }
+  }
   return true;
 }
 
