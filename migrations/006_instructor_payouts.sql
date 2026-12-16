@@ -48,3 +48,5 @@ create index if not exists instructor_earnings_eligible_idx
   on instructor_earnings (instructor_id, status, eligible_on);
 create index if not exists instructor_payouts_instructor_idx
   on instructor_payouts (instructor_id, created_at desc);
+
+grant select, insert, update, delete on instructor_earnings, instructor_payouts to app_user;
