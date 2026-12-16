@@ -245,6 +245,8 @@ export async function loadSnapshot() {
     .map((task) => ({
       id: String(task.id),
       courseSlug: String(task.course_slug),
+      moduleId: task.module_id ? String(task.module_id) : undefined,
+      kind: String(task.kind ?? "assignment"),
       title: String(task.title),
       objective: String(task.objective),
       instructions: json<string[]>(task.instructions, []),
