@@ -19,9 +19,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [provider, setProvider] = useState<"flutterwave" | "payscrow">(demo.paymentsMode === "payscrow" ? "payscrow" : "flutterwave");
-  const [customerPhone, setCustomerPhone] = useState("");
-  const simulated = demo.paymentsMode === "simulated";
+    const simulated = demo.paymentsMode === "simulated";
   const waiting = demo.viewer.gate === "pending";
 
   if (!isSub && !course) {
@@ -54,8 +52,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
       kind: isSub ? "subscription" : "course",
       slug: course?.slug,
       planId: isSub ? (chosen?.id === "annual" ? "annual" : "monthly") : undefined,
-      provider,
-      customerPhone,
+      provider: "flutterwave",
     });
     setBusy(false);
     if (!result.ok) {
@@ -111,9 +108,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
         </section>
         <section className="card stack">
           <h2>Payment method</h2>
-          <label className="field"><span>Choose provider</span><select value={provider} onChange={(event) => setProvider(event.target.value as "flutterwave" | "payscrow")}><option value="flutterwave">Flutterwave</option><option value="payscrow">PayScrow (escrow)</option></select></label>
-          <p className="hint">{provider === "payscrow" ? "Funds are held in escrow until delivery is reviewed and released. PayScrow requires broker, merchant and customer contact details." : "Secure payment through Flutterwave."}</p>
-          {provider === "payscrow" ? <label className="field"><span>Your phone number</span><input type="tel" autoComplete="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="e.g. 08012345678" required /></label> : null}
+          <p className="hint">Secure payment through Flutterwave. Your payment is verified before course access is granted.</p>
           {!demo.signedIn ? <p>Log in before you pay.</p> : <p>Paying as {demo.profile.name}.</p>}
           {notice ? <p className="notice" role="status">{notice}</p> : null}
           {error ? (
@@ -121,8 +116,8 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated || (provider === "payscrow" && customerPhone.replace(/\D/g, "").length < 7)} onClick={() => void pay()}>
-            {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Payments unavailable" : provider === "payscrow" ? "Continue to PayScrow escrow" : "Continue to Flutterwave"}
+          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated} onClick={() => void pay()}>
+            {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Payments unavailable" : "Continue to Flutterwave"}
           </button>
           <Link className="btn btn-secondary" href="/catalogue">
             Back
