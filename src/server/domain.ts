@@ -4,6 +4,7 @@ import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
 import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -268,12 +269,21 @@ export async function fulfilPayment(reference: string) {
       amount_naira: number;
       net_naira: number;
       vat_naira: number;
+      instructor_share: number;
     }>("update payments set status = 'paid' where reference = $1 and status = 'pending' returning *", [reference]),
   );
   const payment = claimed[0];
   if (!payment) return;
   const user = await mustUser(payment.user_id);
-  if (payment.kind === "course" && payment.course_slug) await writeEnrolment(user.id, payment.course_slug, "purchase");
+  if (payment.kind === "course" && payment.course_slug) {
+    await writeEnrolment(user.id, payment.course_slug, "purchase");
+    const owners = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [payment.course_slug]));
+    const instructorId = owners[0]?.instructor_id;
+    if (instructorId && Number(payment.instructor_share) > 0) {
+      await asActor(service, () => sql("insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira) values ($1,$2,$3,$4,$5) on conflict (payment_id) do nothing", [nid(), payment.id, instructorId, payment.course_slug, Number(payment.instructor_share)]));
+      await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.payment_id = $3 and exists (select 1 from certificates c where c.user_id = $1 and c.course_slug = $2)", [user.id, payment.course_slug, payment.id]));
+    }
+  }
   if (payment.kind === "subscription" && payment.plan_id) {
     const renews = new Date();
     renews.setUTCMonth(renews.getUTCMonth() + (payment.plan_id === "annual" ? 12 : 1));
@@ -735,12 +745,21 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean; payscrowBankCode: string; payscrowAccountNumber: string; payscrowAccountName: string }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
-  await asActor(service, () =>
-    sql("update users set name = $2, location = $3, bio = $4, paystack_subaccount = $5, portfolio_public = $6, payscrow_bank_code = $7, payscrow_account_number = $8, payscrow_account_name = $9 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.subaccount.trim(), input.portfolioPublic, input.payscrowBankCode.trim(), input.payscrowAccountNumber.replace(/\\D/g, ""), input.payscrowAccountName.trim()]),
-  );
+  const bankCode = input.payoutBankCode.trim();
+  const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
+  let accountName = "";
+  let verifiedAt: string | null = null;
+  if (bankCode || accountNumber) {
+    if (!/^\d{3,8}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) throw new AppError("Enter a valid Flutterwave bank code and 10-digit Nigerian account number.");
+    const rows = await asActor(service, () => sql<{ role: string }>("select role from users where id = $1", [userId]));
+    if (rows[0]?.role !== "instructor" && rows[0]?.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
+    accountName = await resolveFlutterwaveAccount(bankCode, accountNumber);
+    verifiedAt = new Date().toISOString();
+  }
+  await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt]));
 }
 
 export async function changePassword(userId: string, current: string, next: string) {
@@ -809,6 +828,7 @@ async function maybeCertify(userId: string, slug: string) {
     ),
   );
   await asActor(service, () => sql("update enrolments set status = 'completed' where user_id = $1 and course_slug = $2 and status = 'active'", [userId, slug]));
+  await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.course_slug = $2 and e.status = 'pending' and e.payment_id in (select p.id from payments p where p.user_id = $1 and p.course_slug = $2 and p.status = 'paid')", [userId, slug]));
   await sendEmail({
     to: user.email,
     subject: `Your certificate for ${course.title}`,
