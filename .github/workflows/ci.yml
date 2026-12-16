@@ -36,3 +36,5 @@ jobs:
         run: npm run lint
       - name: Build application
         run: npm run build
+        env:
+          SKIP_DATABASE_MIGRATIONS: "true"
