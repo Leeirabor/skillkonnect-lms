@@ -200,7 +200,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   return { status: "payment" as const };
 }
 
-export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave" | "payscrow" }) {
+export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave" | "payscrow"; customerPhone?: string }) {
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
@@ -250,8 +250,8 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       const phone = process.env.PAYSCROW_MERCHANT_PHONE?.trim() ?? "";
       const merchantEmail = process.env.PAYSCROW_MERCHANT_EMAIL?.trim() ?? "";
       const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
-      const customerPhone = process.env.PAYSCROW_TEST_CUSTOMER_PHONE?.trim() ?? "";
-      if (!phone || !merchantEmail || !customerPhone) throw new AppError("PayScrow requires separate broker, merchant and learner contact details. Configure the contact settings before enabling it.");
+      const customerPhone = input.customerPhone?.trim() ?? "";
+      if (!phone || !merchantEmail || customerPhone.replace(/\\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
       const order = await initializePayScrow({ reference, description, amountNaira: priced.total, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook" });
       url = order.url;
       await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
