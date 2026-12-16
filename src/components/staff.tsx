@@ -303,7 +303,25 @@ export function TransactionsAdmin() {
               <p className="hint">Instructor receives {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference} · {item.providerStatus || "Awaiting provider status"}</p>
               {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
               {item.status === "processing" && item.transferId ? <button type="button" className="btn btn-secondary mt-2" onClick={async () => { const result = await demo.refreshPayout(item.id); setMessage(result.ok ? "Flutterwave transfer status: " + result.status : result.error); }}>Check transfer status</button> : null}
-              {item.status === "needs_review" ? <p className="notice mt-2">Check Flutterwave Dashboard using this transfer reference before taking further action. Do not initiate another transfer yet.</p> : null}
+              {item.status === "needs_review" ? (
+                <div className="notice mt-2 stack">
+                  <p>Check Flutterwave Dashboard using this transfer reference before taking further action. Do not initiate another transfer yet.</p>
+                  <button type="button" className="btn btn-secondary" onClick={async () => {
+                    const note = window.prompt("Confirm the transfer is SUCCESSFUL in Flutterwave Dashboard. Enter the evidence or reconciliation note:");
+                    if (!note || note.trim().length < 10) { setMessage("A reconciliation note of at least 10 characters is required."); return; }
+                    if (!window.confirm("Mark this payout as paid based on your Flutterwave verification?")) return;
+                    const result = await demo.reconcilePayout(item.id, "paid", note);
+                    setMessage(result.ok ? "Payout manually marked paid and audit logged." : result.error);
+                  }}>Confirm successful transfer</button>
+                  <button type="button" className="btn btn-secondary" onClick={async () => {
+                    const note = window.prompt("Confirm the transfer FAILED in Flutterwave Dashboard. Enter the evidence or reconciliation note:");
+                    if (!note || note.trim().length < 10) { setMessage("A reconciliation note of at least 10 characters is required."); return; }
+                    if (!window.confirm("Mark this payout as failed and return the balance to the eligible queue?")) return;
+                    const result = await demo.reconcilePayout(item.id, "failed", note);
+                    setMessage(result.ok ? "Payout marked failed; eligible balance returned to the queue." : result.error);
+                  }}>Confirm failed transfer</button>
+                </div>
+              ) : null}
             </article>
           ))}
         </section>
