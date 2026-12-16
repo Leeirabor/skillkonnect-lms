@@ -1,4 +1,4 @@
-import { PRICE_NOTE } from "@/data/mock-data";
+import { PRICE_NOTE } from "@/lib/copy";
 import { cx } from "@/lib/format";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -10,10 +10,8 @@ export function PriceNote() {
 export function CohortBanner() {
   return (
     <div className="notice">
-      <p className="font-display text-lg font-bold">Cohort mode · phase 2</p>
-      <p className="mt-1">
-        Instructor-led cohorts come after the first release. This screen shows the timetable, live session, attendance and announcements a cohort will use. Self-paced study is what learners get first.
-      </p>
+      <p className="font-display text-lg font-bold">Cohort courses are not open yet</p>
+      <p className="mt-1">Self-paced study is available now. A later release will add one live cohort per course.</p>
     </div>
   );
 }

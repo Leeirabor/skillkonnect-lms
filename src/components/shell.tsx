@@ -1,23 +1,26 @@
 "use client";
 
 import { Logo } from "@/components/logo";
-import { actorId, useDemo, type Profile } from "@/lib/demo-store";
+import { brand } from "@/lib/copy";
+import { useDemo, type Profile } from "@/lib/demo-store";
 import { cx } from "@/lib/format";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-const homes = {
+const homes: Record<string, string> = {
   student: "/student",
   instructor: "/instructor",
   course_manager: "/manage",
   admin: "/admin",
-} as const;
+  support_officer: "/admin/support",
+};
 
 export function DemoBar() {
   const demo = useDemo();
   const router = useRouter();
   const pathname = usePathname();
+  if (!demo.demoMode) return null;
 
   return (
     <div className="on-dark bg-navy text-white">
@@ -46,9 +49,6 @@ export function DemoBar() {
         <Link href="/prototype" className="min-h-11 inline-flex items-center text-sm font-semibold text-white">
           All screens
         </Link>
-        <button type="button" className="btn btn-on-dark-ghost min-h-11 px-3 py-1 text-sm" onClick={() => demo.reset()}>
-          Reset
-        </button>
       </div>
     </div>
   );
@@ -142,9 +142,11 @@ export function Header() {
               Log in
             </Link>
           )}
-          <Link href="/prototype" className="nav-link" onClick={() => setMenuPath(null)}>
-            All screens
-          </Link>
+          {demo.demoMode ? (
+            <Link href="/prototype" className="nav-link" onClick={() => setMenuPath(null)}>
+              All screens
+            </Link>
+          ) : null}
         </nav>
       </dialog>
     </header>
@@ -152,6 +154,9 @@ export function Header() {
 }
 
 export function Footer() {
+  const demo = useDemo();
+  const whatsapp = demo.settings.whatsapp || brand.whatsappUrl;
+  const showCommunity = !demo.viewer.under18;
   return (
     <footer className="no-print mt-auto border-t border-line bg-white">
       <div className="wrap grid gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -173,17 +178,20 @@ export function Footer() {
         <div>
           <h2 className="text-base">Community and teaching</h2>
           <ul className="mt-2 grid gap-1 p-0">
-            <li><Link href="/faq#community">WhatsApp community</Link></li>
+            {showCommunity ? <li><a href={whatsapp}>WhatsApp community</a></li> : <li>WhatsApp is hidden on accounts under 18.</li>}
             <li><Link href="/apply">Apply to teach</Link></li>
             <li><Link href="/help">Contact support</Link></li>
           </ul>
         </div>
         <div>
-          <h2 className="text-base">Prototype</h2>
-          <p className="hint mt-2">Sample data only. No payment is taken. The sample clock is 15 Dec 2026 so due dates stay still.</p>
+          <h2 className="text-base">Legal</h2>
           <ul className="mt-2 grid gap-1 p-0">
-            <li><Link href="/privacy">Privacy notice</Link></li>
-            <li><Link href="/terms">Terms of this prototype</Link></li>
+            <li><Link href="/terms">Terms</Link></li>
+            <li><Link href="/privacy">Privacy</Link></li>
+            <li><Link href="/refund-policy">Refund policy</Link></li>
+            <li><Link href="/instructor-terms">Instructor terms</Link></li>
+            <li><Link href="/community-guidelines">Community guidelines</Link></li>
+            <li><Link href="/cookies">Cookies</Link></li>
           </ul>
         </div>
       </div>
@@ -201,7 +209,8 @@ export function Workspace({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const { role } = useDemo();
+  const demo = useDemo();
+  const role = demo.role;
   const links =
     role === "instructor"
       ? [
@@ -229,14 +238,16 @@ export function Workspace({
               ["/admin/transactions", "Transactions"],
               ["/admin/subscriptions", "Subscriptions"],
               ["/admin/certificates", "Certificates"],
+              ["/admin/guardians", "Guardian consent"],
               ["/admin/support", "Support"],
               ["/admin/audit", "Audit log"],
+              ["/admin/settings", "Prices and settings"],
             ]
           : [
               ["/student", "Dashboard"],
               ["/catalogue", "Catalogue"],
               ["/student/certificates", "Certificates"],
-              ["/portfolio/ada-okafor", "Portfolio"],
+              [`/portfolio/${demo.profile.slug || "me"}`, "Portfolio"],
               ["/student/payments", "Payments"],
               ["/student/profile", "Profile"],
             ];
@@ -272,8 +283,7 @@ export function PageIntro({ title, lede, children }: { title: string; lede?: str
 }
 
 export function useActor() {
-  const demo = useDemo();
-  return actorId(demo.role);
+  return useDemo().viewerId;
 }
 
 export type { Profile };

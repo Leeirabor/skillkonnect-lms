@@ -1,7 +1,7 @@
 "use client";
 
-import { BulletList, CohortBanner, PriceNote } from "@/components/bits";
-import { courses, curricula, getPerson, people, plans, refunds } from "@/data/mock-data";
+import { BulletList, PriceNote } from "@/components/bits";
+import { refunds } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
@@ -9,15 +9,14 @@ import { useState } from "react";
 
 export function CourseView({ slug }: { slug: string }) {
   const demo = useDemo();
-  const base = courses.find((item) => item.slug === slug);
-  const course = base ? { ...base, summary: demo.courseEdits[slug]?.summary || base.summary } : undefined;
+  const course = demo.getCourse(slug);
   const [message, setMessage] = useState("");
 
   if (!course) {
     return (
       <div className="wrap py-10">
         <h1 className="text-3xl">Course not found</h1>
-        <p className="mt-2">That address is not in the sample catalogue.</p>
+        <p className="mt-2">That address is not in the catalogue.</p>
         <Link className="btn btn-primary mt-4" href="/catalogue">
           Back to courses
         </Link>
@@ -27,10 +26,10 @@ export function CourseView({ slug }: { slug: string }) {
 
   const status = demo.courseStatus[slug] ?? course.status;
   const staff = demo.role !== "student";
-  const enrolled = demo.enrolments.some((item) => item.studentId === "ada" && item.courseSlug === slug && item.status !== "refunded");
-  const instructor = people.find((person) => person.id === course.instructorId) ?? getPerson(course.instructorId);
-  const modules = curricula[slug] ?? [];
-  const mine = demo.enrolments.find((item) => item.studentId === "ada" && item.courseSlug === slug && item.status === "active");
+  const enrolled = demo.enrolments.some((item) => item.studentId === demo.viewerId && item.courseSlug === slug && item.status !== "refunded");
+  const modules = demo.curricula[slug] ?? [];
+  const preview = modules.flatMap((mod) => mod.lessons).find((lesson) => lesson.preview);
+  const waiting = demo.viewer.gate === "pending";
 
   if (status !== "published" && !staff) {
     return (
@@ -49,13 +48,11 @@ export function CourseView({ slug }: { slug: string }) {
       {status !== "published" ? (
         <p className="notice-warn notice mb-4">Staff preview. Learners cannot see this course while it is {status.replaceAll("_", " ")}.</p>
       ) : null}
-      {course.exampleCourse ? <p className="notice-warn notice mb-4">Example course for the prototype. It is not one of the approved launch curricula.</p> : null}
       <div className="split">
         <div className="stack">
           <div className="flex flex-wrap gap-2">
-            {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)} example</span>}
+            {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
             {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
-            {course.formats.includes("cohort") ? <span className="badge badge-outline">Cohort · phase 2</span> : null}
             {course.owner === "leenkonnect" ? <span className="badge badge-muted">Leenkonnect</span> : <span className="badge badge-outline">Outside instructor</span>}
           </div>
           <h1 className="text-3xl sm:text-4xl">{course.title}</h1>
@@ -86,6 +83,12 @@ export function CourseView({ slug }: { slug: string }) {
                     <li key={lesson.id}>
                       <span className="font-semibold">{lesson.title}</span>
                       <span className="text-muted"> · {lesson.minutes} min · {lesson.kind}</span>
+                      {lesson.preview ? (
+                        <>
+                          {" "}
+                          · <Link href={`/learn/${slug}/${lesson.id}`}>Free preview</Link>
+                        </>
+                      ) : null}
                     </li>
                   ))}
                 </ol>
@@ -103,39 +106,30 @@ export function CourseView({ slug }: { slug: string }) {
               <BulletList items={course.boundaries} />
             </section>
           ) : null}
-          {course.formats.includes("cohort") ? (
-            <section className="stack">
-              <CohortBanner />
-              <div className="card stack">
-                <h2>December 2026 cohort</h2>
-                <p>One live session a week, about two hours, plus the same lessons. A student can hold one active cohort seat per course.</p>
-                {mine?.cohortId === "its-dec-2026" ? <p className="font-semibold">You already have this cohort seat in the sample account.</p> : null}
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const result = demo.joinCohort(slug, "its-jan-2027");
-                    setMessage(
-                      result === "one-cohort"
-                        ? "You already have an active cohort for this course. A student can be in one cohort per course. You can transfer once, for free, instead of holding two seats."
-                        : result === "already"
-                          ? "You are already in that cohort."
-                          : "Cohort seat saved in this prototype.",
-                    );
-                  }}
-                >
-                  Try to join the January cohort as well
-                </button>
-                {message ? <p role="status">{message}</p> : null}
-              </div>
-            </section>
-          ) : null}
+          <p className="hint">Cohort courses are not open yet. This course is self-paced.</p>
         </div>
         <aside className="stack">
           <div className="card stack">
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
-            {course.priceNaira === 0 ? (
+            {waiting && preview ? (
+              <Link className="btn btn-primary" href={`/learn/${slug}/${preview.id}`}>
+                Watch the free preview
+              </Link>
+            ) : null}
+            {waiting && course.priceNaira > 0 ? (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={async () => {
+                  const asked = await demo.requestGuardianPay("course", slug, "");
+                  setMessage(asked.ok ? (asked.url ? `Give this payment link to the guardian: ${asked.url}` : "A payment link has been emailed to the guardian.") : asked.error);
+                }}
+              >
+                Email a payment link to my guardian
+              </button>
+            ) : null}
+            {!waiting && course.priceNaira === 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
@@ -144,42 +138,48 @@ export function CourseView({ slug }: { slug: string }) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => {
-                    const result = demo.enrolFree(slug);
-                    setMessage(result === "enrolled" ? "You are enrolled. This sample did not take a payment." : "You are already enrolled.");
+                  onClick={async () => {
+                    const result = await demo.enrolFree(slug);
+                    if (!result.ok) setMessage(result.error);
+                    else if (result.status === "payment") setMessage("This course needs a payment.");
+                    else if (result.status === "already") setMessage("You are already enrolled.");
+                    else setMessage("You are enrolled.");
                   }}
                 >
                   Enrol free
                 </button>
               )
-            ) : enrolled ? (
-              <Link className="btn btn-primary" href={`/learn/${slug}`}>
-                Continue learning
-              </Link>
-            ) : (
-              <Link className="btn btn-primary" href={`/checkout?kind=course&slug=${slug}`}>
-                Buy this course
-              </Link>
-            )}
-            {message && course.priceNaira === 0 ? <p role="status">{message}</p> : null}
+            ) : null}
+            {!waiting && course.priceNaira > 0 ? (
+              enrolled ? (
+                <Link className="btn btn-primary" href={`/learn/${slug}`}>
+                  Continue learning
+                </Link>
+              ) : (
+                <Link className="btn btn-primary" href={`/checkout?kind=course&slug=${slug}`}>
+                  Buy this course
+                </Link>
+              )
+            ) : null}
+            {message ? <p role="status">{message}</p> : null}
             <p>{course.priceNaira === 0 ? "Access lasts while the course is published." : "A purchase gives lifetime access, even if a subscription ends."}</p>
-            {course.subscriptionEligible ? (
+            {course.owner === "leenkonnect" && course.subscriptionEligible ? (
               <p>
-                Also included with a SkillKonnect subscription when the course is eligible.{" "}
-                <Link href="/pricing">See monthly and annual plans</Link>. Today’s example plans are {naira(plans[0].priceNaira)} and {naira(plans[1].priceNaira)}.
+                Included with a SkillKonnect subscription. Subscriptions cover Leenkonnect’s own courses only.{" "}
+                <Link href="/pricing">See monthly and annual plans</Link>. Plans are {naira(demo.plans[0]?.priceNaira ?? 0)} a month and {naira(demo.plans[1]?.priceNaira ?? 0)} a year, before VAT.
               </p>
             ) : (
-              <p>Outside instructor courses are not included in the subscription. They are individual purchases.</p>
+              <p>Instructor courses are never included in a subscription. They are individual purchases.</p>
             )}
+            {demo.viewer.gate === "pending" ? <p>Until a guardian confirms this account, you can watch the free preview only. Only the guardian can pay.</p> : null}
             <h3 className="text-base">Refunds</h3>
             <p>{course.formats.includes("cohort") ? refunds.cohort : refunds.selfPaced}</p>
             <Link href="/faq">Full refund terms</Link>
           </div>
           <div className="card stack">
             <h2>Instructor</h2>
-            <p className="font-display text-xl font-bold">{instructor?.name}</p>
-            <p className="hint">{instructor && "roleLabel" in instructor ? instructor.roleLabel : "Instructor"}</p>
-            <p>{instructor && "bio" in instructor ? instructor.bio : "Sample instructor profile."}</p>
+            <p className="font-display text-xl font-bold">{course.instructorName}</p>
+            <p className="hint">{course.owner === "leenkonnect" ? "Leenkonnect" : "Instructor"}</p>
           </div>
         </aside>
       </div>

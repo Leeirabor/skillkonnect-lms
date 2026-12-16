@@ -1,6 +1,3 @@
-/** Fixed clock so sample due dates and late penalties stay stable for review. */
-export const PROTOTYPE_NOW = new Date("2026-12-15T12:00:00+01:00");
-
 const DAY = 24 * 60 * 60 * 1000;
 
 export function naira(amount: number): string {
@@ -30,7 +27,8 @@ export function formatWhen(iso: string): string {
   return date;
 }
 
-export function daysLate(dueIso: string, at: Date = PROTOTYPE_NOW): number {
+export function daysLate(dueIso: string, at: Date = new Date()): number {
+  if (!dueIso) return 0;
   const delta = at.getTime() - new Date(dueIso).getTime();
   if (delta <= 0) return 0;
   return Math.ceil(delta / DAY);

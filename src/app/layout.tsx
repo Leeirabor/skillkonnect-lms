@@ -1,5 +1,7 @@
+import { CookieBanner } from "@/components/cookie-banner";
 import { DemoBar, Footer, Header } from "@/components/shell";
 import { DemoProvider } from "@/lib/demo-store";
+import { loadSnapshot } from "@/server/snapshot";
 import type { Metadata, Viewport } from "next";
 import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
@@ -29,14 +31,17 @@ export const viewport: Viewport = {
   themeColor: "#142C46",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const dynamic = "force-dynamic";
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const snapshot = await loadSnapshot();
   return (
     <html lang="en-GB" className={`${inter.variable} ${manrope.variable}`}>
       <body>
         <a className="skip" href="#content">
           Skip to content
         </a>
-        <DemoProvider>
+        <DemoProvider snapshot={snapshot}>
           <div className="flex min-h-screen flex-col">
             <div className="no-print sticky top-0 z-40">
               <DemoBar />
@@ -46,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               {children}
             </div>
             <Footer />
+            <CookieBanner />
           </div>
         </DemoProvider>
       </body>

@@ -4,18 +4,28 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "SK_DB=memory node --experimental-strip-types --import ./tests/register.mjs --test --test-concurrency=1 tests/core.test.ts",
+    "seed:demo": "node --experimental-strip-types --import ./tests/register.mjs scripts/seed-demo.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@resvg/resvg-js": "^2.6.2",
+    "cloudinary": "^2.12.0",
     "next": "16.5.2",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "22.19.3",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.1",

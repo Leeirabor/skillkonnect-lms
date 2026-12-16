@@ -1,0 +1,454 @@
+import { cookies } from "next/headers";
+import type { QuizQuestion } from "@/server/rules";
+import { publicQuestions } from "@/server/rules";
+import { asActor, sql } from "@/lib/db";
+import { accountGate, purgeExpiredTeens, readSettings, userBySession } from "@/server/domain";
+import { ensureSeed } from "@/server/seed";
+import { mailConfigured } from "@/server/mail";
+import { paymentsMode } from "@/server/payments";
+import { videoConfigured, imageUrl } from "@/server/video";
+import { dueFromEnrolment, quizAllowance, type AttemptStamp } from "@/server/rules";
+
+const service = { id: "", role: "service" };
+
+function json<T>(value: unknown, fallback: T): T {
+  if (typeof value === "string") return JSON.parse(value) as T;
+  if (value == null) return fallback;
+  return value as T;
+}
+
+function iso(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return new Date(String(value)).toISOString();
+}
+
+export async function loadSnapshot() {
+  await ensureSeed();
+  await purgeExpiredTeens();
+  const jar = await cookies();
+  const token = jar.get("sk_session")?.value ?? "";
+  const user = token ? await userBySession(token) : null;
+  const demoOn = process.env.DEMO_MODE === "true" && user?.role === "admin";
+  const requested = jar.get("sk_demo_role")?.value;
+  const role = demoOn && requested ? requested : user?.role ?? "student";
+  const settings = await readSettings();
+  const gate = await accountGate(user);
+  const under18 = gate !== "adult";
+  const staff = role === "admin" || role === "course_manager" || role === "support_officer";
+  const instructor = role === "instructor";
+  const courseRows = await asActor(service, () => sql<Record<string, unknown>>("select * from courses order by title"));
+  const visibleCourses = courseRows.filter((course) => {
+    if (staff) return true;
+    if (instructor && course.instructor_id === user?.id) return true;
+    return course.status === "published";
+  });
+  const slugs = visibleCourses.map((course) => String(course.slug));
+  const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
+  const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
+  const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
+  const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
+  const userId = user?.id ?? "";
+  const enrolments = user
+    ? await asActor(service, () =>
+        sql<Record<string, unknown>>(
+          staff || instructor
+            ? "select * from enrolments order by started_on desc"
+            : "select * from enrolments where user_id = $1 order by started_on desc",
+          staff || instructor ? [] : [userId],
+        ),
+      )
+    : [];
+  const progress = userId
+    ? await asActor(service, () => sql<{ lesson_id: string }>("select lesson_id from lesson_progress where user_id = $1", [userId]))
+    : [];
+  const attemptRows = userId
+    ? await asActor(service, () => sql<Record<string, unknown>>("select * from quiz_attempts where user_id = $1 order by created_at desc", [userId]))
+    : [];
+  const lockRows = userId
+    ? await asActor(service, () => sql<{ quiz_id: string; locked_until: string }>("select quiz_id, locked_until from quiz_locks where user_id = $1", [userId]))
+    : [];
+  const submissionRows = await asActor(service, () =>
+    sql<Record<string, unknown>>(
+      staff || instructor ? "select * from submissions" : "select * from submissions where user_id = $1",
+      staff || instructor ? [] : [userId || "none"],
+    ),
+  );
+  const attemptWork = submissionRows.length
+    ? await asActor(service, () => sql<Record<string, unknown>>("select id, submission_id, body, file_name, link_url, days_late, penalty_percent, status, grade, feedback, submitted_at from attempts order by submitted_at"))
+    : [];
+  const postRows = await asActor(service, () => sql<Record<string, unknown>>("select * from posts order by created_at"));
+  const replyRows = await asActor(service, () => sql<Record<string, unknown>>("select * from replies order by created_at"));
+  const certificates = await asActor(service, () =>
+    sql<Record<string, unknown>>(staff ? "select * from certificates" : "select * from certificates where user_id = $1", staff ? [] : [userId || "none"]),
+  );
+  const payments = await asActor(service, () =>
+    sql<Record<string, unknown>>(
+      staff || instructor ? "select * from payments order by created_at desc" : "select * from payments where user_id = $1 order by created_at desc",
+      staff || instructor ? [] : [userId || "none"],
+    ),
+  );
+  const subscriptions = await asActor(service, () =>
+    sql<Record<string, unknown>>(staff ? "select * from subscriptions" : "select * from subscriptions where user_id = $1", staff ? [] : [userId || "none"]),
+  );
+  const applications = await asActor(service, () =>
+    sql<Record<string, unknown>>(
+      staff ? "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id order by a.created_at desc" : "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id where a.user_id = $1",
+      staff ? [] : [userId || "none"],
+    ),
+  );
+  const users = staff
+    ? await asActor(service, () => sql<Record<string, unknown>>("select id, name, email, role, status, location, bio, public_slug, paystack_subaccount from users order by name"))
+    : instructor
+      ? await asActor(service, () =>
+          sql<Record<string, unknown>>(
+            `select distinct u.id, u.name, u.email, u.role, u.status, u.location from users u
+             join enrolments e on e.user_id = u.id
+             join courses c on c.slug = e.course_slug
+             where c.instructor_id = $1`,
+            [userId],
+          ),
+        )
+      : [];
+  const support = staff
+    ? await asActor(service, () => sql<Record<string, unknown>>("select * from support_requests order by opened_on desc"))
+    : [];
+  const audit = role === "admin" ? await asActor(service, () => sql<Record<string, unknown>>("select * from audit_log order by created_at desc limit 80")) : [];
+  const progressRows =
+    staff || instructor
+      ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>("select user_id, lesson_id from lesson_progress"))
+      : [];
+  const progressByUser: Record<string, string[]> = {};
+  for (const row of progressRows) {
+    const bucket = progressByUser[row.user_id] ?? [];
+    bucket.push(row.lesson_id);
+    progressByUser[row.user_id] = bucket;
+  }
+  const enrolledSlugs = new Set(enrolments.filter((row) => row.user_id === userId && row.status !== "refunded").map((row) => String(row.course_slug)));
+  const postSlugs = new Set(staff || instructor ? slugs : enrolledSlugs);
+  const visiblePostIds = new Set(postRows.filter((row) => postSlugs.has(String(row.course_slug))).map((row) => String(row.id)));
+  const nameIds = new Set<string>();
+  if (userId) nameIds.add(userId);
+  for (const row of staff || instructor ? enrolments : []) nameIds.add(String(row.user_id));
+  for (const row of postRows) if (postSlugs.has(String(row.course_slug))) nameIds.add(String(row.user_id));
+  for (const row of replyRows) if (visiblePostIds.has(String(row.post_id))) nameIds.add(String(row.user_id));
+  const namesRows = nameIds.size
+    ? await asActor(service, () => sql<{ id: string; name: string }>("select id, name from users where id = any($1::text[])", [Array.from(nameIds)]))
+    : [];
+  const names = Object.fromEntries(namesRows.map((row) => [row.id, row.name]));
+  const attempted = new Set(attemptRows.map((row) => String(row.quiz_id)));
+  const ownCourseSlugs = new Set(visibleCourses.filter((course) => course.instructor_id === userId).map((course) => String(course.slug)));
+  const scopedSubmissions = instructor && !staff ? submissionRows.filter((row) => ownCourseSlugs.has(String(taskRows.find((task) => task.id === row.assignment_id)?.course_slug))) : submissionRows;
+  const scopedPayments = instructor && !staff ? payments.filter((row) => ownCourseSlugs.has(String(row.course_slug))) : payments;
+  const scopedEnrolments = instructor && !staff ? enrolments.filter((row) => ownCourseSlugs.has(String(row.course_slug)) || row.user_id === userId) : enrolments;
+  const enrolByCourse = new Map(scopedEnrolments.filter((row) => row.user_id === userId).map((row) => [String(row.course_slug), iso(row.started_on)]));
+
+  const curricula: Record<
+    string,
+    Array<{
+      id: string;
+      title: string;
+      week: number;
+      outcome: string;
+      lessons: Array<{
+        id: string;
+        title: string;
+        minutes: number;
+        kind: string;
+        objective: string;
+        paragraphs: string[];
+        videoMinutes?: number;
+        hasVideo: boolean;
+        preview: boolean;
+        lab?: { title: string; file: string; steps: string[] };
+        quizId?: string;
+        assignmentId?: string;
+        check?: { prompt: string; answer: string };
+      }>;
+    }>
+  > = {};
+  for (const mod of moduleRows.filter((row) => slugs.includes(String(row.course_slug)))) {
+    const lessons = lessonRows
+      .filter((lesson) => lesson.module_id === mod.id)
+      .map((lesson) => ({
+        id: String(lesson.id),
+        title: String(lesson.title),
+        minutes: Number(lesson.minutes),
+        kind: String(lesson.kind),
+        objective: String(lesson.objective),
+        paragraphs: gate === "pending" && !lesson.preview ? ["This lesson opens after a parent or guardian confirms the account."] : json<string[]>(lesson.paragraphs, []),
+        videoMinutes: lesson.video_minutes == null ? undefined : Number(lesson.video_minutes),
+        hasVideo: gate === "pending" && !lesson.preview ? false : Boolean(lesson.video_public_id),
+        preview: Boolean(lesson.preview),
+        lab: gate === "pending" && !lesson.preview ? undefined : lesson.lab_file ? { title: String(lesson.lab_title), file: String(lesson.lab_file), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
+        quizId: lesson.quiz_id ? String(lesson.quiz_id) : undefined,
+        assignmentId: lesson.assignment_id ? String(lesson.assignment_id) : undefined,
+        check: gate === "pending" && !lesson.preview ? undefined : lesson.check_prompt ? { prompt: String(lesson.check_prompt), answer: String(lesson.check_answer) } : undefined,
+      }));
+    const bucket = curricula[String(mod.course_slug)] ?? [];
+    bucket.push({ id: String(mod.id), title: String(mod.title), week: Number(mod.week), outcome: String(mod.outcome), lessons });
+    curricula[String(mod.course_slug)] = bucket;
+  }
+
+  const quizzes = quizRows
+    .filter((quiz) => slugs.includes(String(quiz.course_slug)))
+    .map((quiz) => {
+      const questions = json<QuizQuestion[]>(quiz.questions, []);
+      const reveal = staff || instructor || attempted.has(String(quiz.id));
+      return {
+        id: String(quiz.id),
+        courseSlug: String(quiz.course_slug),
+        title: String(quiz.title),
+        passMark: Number(quiz.pass_mark),
+        note: String(quiz.note ?? ""),
+        questions: gate === "pending" ? [] : reveal ? questions : publicQuestions(questions),
+      };
+    });
+
+  const assignments = taskRows
+    .filter((task) => slugs.includes(String(task.course_slug)))
+    .map((task) => ({
+      id: String(task.id),
+      courseSlug: String(task.course_slug),
+      title: String(task.title),
+      objective: String(task.objective),
+      instructions: json<string[]>(task.instructions, []),
+      due: enrolByCourse.has(String(task.course_slug))
+        ? (dueFromEnrolment(enrolByCourse.get(String(task.course_slug)) ?? "", task.due_days == null ? null : Number(task.due_days)) ?? "")
+        : "",
+      dueDays: task.due_days == null ? null : Number(task.due_days),
+      resource: task.resource_file ? { title: String(task.resource_title), file: String(task.resource_file) } : undefined,
+    }));
+
+  const courses = visibleCourses.map((course) => ({
+    slug: String(course.slug),
+    title: String(course.title),
+    summary: String(course.summary),
+    description: String(course.description),
+    category: String(course.category),
+    level: String(course.level),
+    duration: String(course.duration),
+    formats: json<string[]>(course.formats, ["self_paced"]),
+    priceNaira: Number(course.price_naira),
+    subscriptionEligible: Boolean(course.subscription_eligible),
+    owner: String(course.owner),
+    instructorId: course.instructor_id ? String(course.instructor_id) : `credit:${course.slug}`,
+    instructorName: String(course.instructor_name || names[String(course.instructor_id)] || "SkillKonnect"),
+    status: String(course.status),
+    objectives: json<string[]>(course.objectives, []),
+    prerequisites: json<string[]>(course.prerequisites, []),
+    audience: String(course.audience),
+    boundaries: json<string[]>(course.boundaries, []),
+    completion: json<string[]>(course.completion, []),
+    imageUrl: imageUrl(String(course.image_public_id ?? "")),
+  }));
+
+  const quizMap: Record<string, { quizId: string; answers: Record<string, string>; correct: number; total: number; scorePercent: number; passed: boolean; at: string; best: number; remaining: number; lockedUntil: string | null }> = {};
+  const byQuiz = new Map<string, AttemptStamp[]>();
+  for (const attempt of [...attemptRows].reverse()) {
+    const id = String(attempt.quiz_id);
+    const bucket = byQuiz.get(id) ?? [];
+    bucket.push({ passed: Boolean(attempt.passed), scorePercent: Number(attempt.score_percent), createdAt: iso(attempt.created_at) });
+    byQuiz.set(id, bucket);
+  }
+  for (const attempt of attemptRows) {
+    const id = String(attempt.quiz_id);
+    if (quizMap[id]) continue;
+    const lock = lockRows.find((row) => row.quiz_id === id);
+    const allowance = quizAllowance({
+      attempts: byQuiz.get(id) ?? [],
+      lockedUntil: lock ? iso(lock.locked_until) : null,
+      now: new Date(),
+      limit: settings.quizAttempts,
+    });
+    quizMap[id] = {
+      quizId: id,
+      answers: json<Record<string, string>>(attempt.answers, {}),
+      correct: Number(attempt.correct),
+      total: Number(attempt.total),
+      scorePercent: Number(attempt.score_percent),
+      passed: Boolean(attempt.passed),
+      at: iso(attempt.created_at),
+      best: allowance.best,
+      remaining: allowance.locked ? 0 : allowance.remaining,
+      lockedUntil: allowance.locked ? allowance.lockedUntil : null,
+    };
+  }
+
+  const submissions = scopedSubmissions.map((row) => ({
+    id: String(row.id),
+    assignmentId: String(row.assignment_id),
+    studentId: String(row.user_id),
+    status: String(row.status),
+    attempts: attemptWork
+      .filter((item) => item.submission_id === row.id)
+      .map((item) => ({
+        id: String(item.id),
+        submittedAt: iso(item.submitted_at),
+        text: String(item.body),
+        fileName: String(item.file_name || "") || undefined,
+        linkUrl: String(item.link_url || "") || undefined,
+        daysLate: Number(item.days_late),
+        penaltyPercent: Number(item.penalty_percent),
+        status: String(item.status),
+        grade: item.grade == null ? undefined : Number(item.grade),
+        feedback: String(item.feedback || "") || undefined,
+      })),
+  }));
+
+  const posts = postRows
+    .filter((post) => postSlugs.has(String(post.course_slug)))
+    .map((post) => ({
+      id: String(post.id),
+      courseSlug: String(post.course_slug),
+      authorId: String(post.user_id),
+      title: String(post.title),
+      body: String(post.body),
+      createdAt: iso(post.created_at),
+      replies: replyRows
+        .filter((reply) => reply.post_id === post.id)
+        .map((reply) => ({ id: String(reply.id), authorId: String(reply.user_id), body: String(reply.body), createdAt: iso(reply.created_at) })),
+    }));
+
+  const consents = role === "admin"
+    ? await asActor(service, () =>
+        sql<Record<string, unknown>>(
+          `select g.*, u.name as learner_name, u.email as learner_email from guardian_consents g join users u on u.id = g.user_id order by g.consented_at desc`,
+        ),
+      )
+    : [];
+  const studentCount = staff ? users.filter((item) => item.role === "student").length : 0;
+  const paid = scopedPayments.filter((item) => item.status === "paid").reduce((sum, item) => sum + Number(item.amount_naira), 0);
+
+  return {
+    signedIn: Boolean(user),
+    role,
+    realRole: user?.role ?? "student",
+    demoMode: demoOn,
+    viewerId: userId,
+    verified: Boolean(user?.email_verified_at),
+    accountStatus: user?.status ?? "active",
+    progressByUser,
+    profile: {
+      name: user?.name ?? "",
+      email: user?.email ?? "",
+      location: user?.location ?? "",
+      bio: user?.bio ?? "",
+      slug: user?.public_slug ?? "",
+      subaccount: user?.paystack_subaccount ?? "",
+      portfolioPublic: Boolean(user?.portfolio_public),
+    },
+    viewer: { gate, under18 },
+    courses,
+    curricula,
+    quizzes,
+    assignments,
+    courseStatus: Object.fromEntries(courses.map((course) => [course.slug, course.status])),
+    courseEdits: {} as Record<string, { summary?: string }>,
+    extras: [] as { id: string; courseSlug: string; moduleId: string; title: string }[],
+    extraQuestions: [] as { id: string; quizId: string; prompt: string }[],
+    enrolments: scopedEnrolments.map((row) => ({
+      id: String(row.id),
+      studentId: String(row.user_id),
+      courseSlug: String(row.course_slug),
+      access: String(row.access),
+      status: String(row.status),
+      startedOn: iso(row.started_on),
+      cohortId: row.cohort_id ? String(row.cohort_id) : undefined,
+    })),
+    completed: progress.map((row) => row.lesson_id),
+    quizMap,
+    submissions,
+    posts,
+    certificates: certificates.map((row) => ({
+      id: String(row.id),
+      studentId: String(row.user_id),
+      courseSlug: String(row.course_slug),
+      issuedOn: iso(row.issued_on),
+      studentName: String(row.student_name),
+      listed: row.listed !== false,
+      revoked: Boolean(row.revoked_at),
+      revokeReason: role === "admin" ? String(row.revoke_reason || "") : "",
+      skillsLine: String(row.skills_line || ""),
+      studyHours: Number(row.study_hours || 0),
+      moduleCount: Number(row.module_count || 0),
+    })),
+    transactions: scopedPayments.map((row) => ({
+      id: String(row.id),
+      studentId: String(row.user_id),
+      description: String(row.description),
+      amountNaira: Number(row.amount_naira),
+      netNaira: Number(row.net_naira || row.amount_naira),
+      vatNaira: Number(row.vat_naira || 0),
+      status: String(row.status),
+      reference: String(row.reference),
+      date: iso(row.created_at),
+      kind: String(row.kind),
+      courseSlug: row.course_slug ? String(row.course_slug) : undefined,
+      mode: String(row.mode),
+      instructorShare: Number(row.instructor_share),
+      platformShare: Number(row.platform_share),
+    })),
+    subscriptions: subscriptions.map((row) => ({
+      id: String(row.id),
+      studentId: String(row.user_id),
+      planId: String(row.plan_id),
+      status: String(row.status),
+      startedOn: iso(row.started_on),
+      renewsOn: iso(row.renews_on),
+    })),
+    applications: applications.map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ""),
+      email: String(row.email ?? ""),
+      location: String(row.location ?? ""),
+      areas: String(row.areas),
+      outline: String(row.outline),
+      status: String(row.status),
+      note: String(row.note ?? ""),
+    })),
+    users: users.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      email: String(row.email),
+      role: String(row.role),
+      status: String(row.status),
+      location: String(row.location ?? ""),
+    })),
+    support: support.map((row) => ({ id: String(row.id), studentId: String(row.user_id ?? ""), topic: String(row.topic), body: String(row.body), status: String(row.status), openedOn: iso(row.opened_on) })),
+    consents: consents.map((row) => ({
+      id: String(row.id),
+      learnerName: String(row.learner_name),
+      learnerEmail: String(row.learner_email),
+      guardianName: String(row.guardian_name),
+      guardianEmail: String(row.guardian_email),
+      guardianPhone: String(row.guardian_phone),
+      relationship: String(row.relationship),
+      consentedAt: iso(row.consented_at),
+      confirmedAt: row.confirmed_at ? iso(row.confirmed_at) : "",
+      revokedAt: row.revoked_at ? iso(row.revoked_at) : "",
+      consentIp: String(row.consent_ip || ""),
+      confirmIp: String(row.confirm_ip || ""),
+    })),
+    audit: audit.map((row) => ({ id: String(row.id), at: iso(row.created_at), actor: String(row.actor_name), action: String(row.action), target: String(row.target) })),
+    cohorts: [] as [],
+    attendance: [] as [],
+    names: { ...names, ...Object.fromEntries(courses.map((course) => [course.instructorId, course.instructorName])) },
+    plans: [
+      { id: "monthly", name: "Monthly", priceNaira: settings.monthly, interval: "each month", detail: "Cancel any time. The current period is not refunded, except for a billing error." },
+      { id: "annual", name: "Annual", priceNaira: settings.annual, interval: "each year", detail: "Two months free compared with paying monthly. Cancel any time to stop the next renewal." },
+    ],
+    settings,
+    paymentsMode: paymentsMode(),
+    videoReady: videoConfigured(),
+    mailReady: mailConfigured(),
+    metrics: [
+      { label: "Students", value: String(studentCount), note: "Accounts with the student role" },
+      { label: "Published courses", value: String(courses.filter((course) => course.status === "published").length), note: "Visible in the catalogue" },
+      { label: "Enrolments", value: String(scopedEnrolments.filter((row) => row.status !== "refunded").length), note: "Active or completed" },
+      { label: "Payments", value: `₦${paid.toLocaleString("en-NG")}`, note: "Paid total in this database" },
+      { label: "Certificates", value: String(certificates.length), note: "Issued certificates" },
+    ],
+  };
+}
+
+export type AppSnapshot = Awaited<ReturnType<typeof loadSnapshot>>;

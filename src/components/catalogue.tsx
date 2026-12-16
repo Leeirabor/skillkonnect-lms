@@ -1,14 +1,15 @@
 "use client";
 
 import { Logo } from "@/components/logo";
-import { categories, courses, getPerson } from "@/data/mock-data";
+import { categories } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 export function Catalogue() {
-  const { courseStatus } = useDemo();
+  const demo = useDemo();
+  const courses = demo.courses;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [format, setFormat] = useState("all");
@@ -18,18 +19,18 @@ export function Catalogue() {
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return courses.filter((course) => {
-      if (courseStatus[course.slug] !== "published") return false;
+      if (course.status !== "published") return false;
       if (category !== "all" && course.category !== category) return false;
       if (format === "self_paced" && !course.formats.includes("self_paced")) return false;
-      if (format === "cohort" && !course.formats.includes("cohort")) return false;
+      if (format === "cohort") return false;
       if ((price === "free" || freeOnly) && course.priceNaira !== 0) return false;
       if (price === "paid" && course.priceNaira === 0) return false;
       if (!needle) return true;
-      const instructor = getPerson(course.instructorId);
-      const haystack = `${course.title} ${course.summary} ${course.category} ${instructor && "name" in instructor ? instructor.name : ""}`.toLowerCase();
+      const instructor = course.instructorName;
+      const haystack = `${course.title} ${course.summary} ${course.category} ${instructor}`.toLowerCase();
       return haystack.includes(needle);
     });
-  }, [category, courseStatus, format, freeOnly, price, query]);
+  }, [category, courses, format, freeOnly, price, query]);
 
   return (
     <div className="stack-lg">
@@ -53,9 +54,8 @@ export function Catalogue() {
           <label className="field">
             <span>Format</span>
             <select value={format} onChange={(event) => setFormat(event.target.value)}>
-              <option value="all">Self-paced and cohort</option>
+              <option value="all">Self-paced</option>
               <option value="self_paced">Self-paced</option>
-              <option value="cohort">Cohort</option>
             </select>
           </label>
           <label className="field">
@@ -63,7 +63,7 @@ export function Catalogue() {
             <select value={price} onChange={(event) => setPrice(event.target.value)}>
               <option value="all">Free and paid</option>
               <option value="free">Free</option>
-              <option value="paid">Paid examples</option>
+              <option value="paid">Paid</option>
             </select>
           </label>
         </div>
@@ -73,6 +73,7 @@ export function Catalogue() {
         </label>
       </form>
 
+      <p>A subscription covers Leenkonnect’s own courses only. It never includes an instructor’s course.</p>
       <p className="font-semibold" role="status">
         {visible.length} {visible.length === 1 ? "course" : "courses"}
       </p>
@@ -85,7 +86,6 @@ export function Catalogue() {
       ) : (
         <div className="grid-cards cols-3">
           {visible.map((course) => {
-            const instructor = getPerson(course.instructorId);
             return (
               <article key={course.slug} className="card flex flex-col gap-3">
                 <div className="flex h-14 items-center gap-2 rounded-[10px] bg-navy px-3 text-white">
@@ -93,10 +93,10 @@ export function Catalogue() {
                   <span className="text-sm font-semibold">{course.category}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)} example</span>}
+                  {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
                   {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
-                  {course.formats.includes("cohort") ? <span className="badge badge-outline">Cohort · phase 2</span> : null}
-                  {course.subscriptionEligible ? <span className="badge badge-muted">Subscription eligible</span> : null}
+                  {course.owner === "leenkonnect" && course.subscriptionEligible ? <span className="badge badge-muted">Included with a SkillKonnect subscription</span> : null}
+                  {course.owner !== "leenkonnect" ? <span className="badge badge-muted">Not included in a subscription</span> : null}
                 </div>
                 <h2 className="text-xl">
                   <Link href={`/courses/${course.slug}`}>{course.title}</Link>
@@ -104,7 +104,7 @@ export function Catalogue() {
                 <p>{course.summary}</p>
                 <p className="text-sm text-muted">
                   {course.level} · {course.duration}
-                  {instructor ? ` · ${instructor.name}` : ""}
+                  {course.instructorName ? ` · ${course.instructorName}` : ""}
                 </p>
                 <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>
                   View course

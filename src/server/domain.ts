@@ -1,0 +1,1118 @@
+import { randomBytes } from "node:crypto";
+import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
+import { asActor, sql } from "@/lib/db";
+import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
+import { mailConfigured, sendEmail } from "@/server/mail";
+import { initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyPaystackSignature } from "@/server/payments";
+import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
+import { ensureSeed } from "@/server/seed";
+import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
+
+const service = { id: "", role: "service" };
+
+export class AppError extends Error {}
+
+type UserRow = {
+  id: string;
+  email: string;
+  password_hash: string;
+  name: string;
+  role: string;
+  status: string;
+  email_verified_at: string | null;
+  location: string;
+  bio: string;
+  public_slug: string;
+  paystack_subaccount: string;
+  date_of_birth: string | Date | null;
+  portfolio_public: boolean;
+  terms_version: string;
+  terms_accepted_at: string | null;
+};
+
+export type AccountGate = "adult" | "confirmed" | "pending" | "revoked" | "too_young";
+
+export async function registerAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  consent: boolean;
+  dateOfBirth: string;
+  origin: string;
+  ip: string;
+  userAgent: string;
+  guardian?: { name: string; email: string; phone: string; relationship: string; consent: boolean };
+}) {
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim();
+  if (!input.consent) throw new AppError("Please accept the Terms and the Privacy notice.");
+  if (name.length < 2) throw new AppError("Enter your name.");
+  if (!validEmail(email)) throw new AppError("Enter a valid email address.");
+  if (!validPassword(input.password)) throw new AppError("Use at least 8 characters, including a letter and a number.");
+  const age = ageYears(input.dateOfBirth, new Date());
+  if (age == null) throw new AppError("Enter a real date of birth.");
+  if (age < 13) throw new AppError("SkillKonnect is for learners aged 13 and over.");
+  const minor = age < 18;
+  const guardian = input.guardian;
+  if (minor) {
+    if (!guardian?.consent) throw new AppError("A parent or guardian must consent before a learner under 18 can register.");
+    if (!guardian.name || guardian.name.trim().length < 2) throw new AppError("Enter the guardian's full name.");
+    if (!validEmail(guardian.email)) throw new AppError("Enter the guardian's email.");
+    if (guardian.email.trim().toLowerCase() === email) throw new AppError("The guardian's email must be different from the learner's email.");
+    if (guardian.phone.replace(/\D/g, "").length < 7) throw new AppError("Enter the guardian's phone number.");
+    if (!["Parent", "Legal guardian", "Grandparent"].includes(guardian.relationship)) throw new AppError("Choose how the guardian is related to the learner.");
+  }
+  if (!(await rateLimit(`signup:${input.ip}`, 8))) throw new AppError("Too many attempts. Wait a few minutes and try again.");
+  await ensureSeed();
+  await purgeExpiredTeens();
+  const existing = await asActor(service, () => sql<{ id: string }>("select id from users where email = $1", [email]));
+  if (existing.length) throw new AppError("That email is already registered. Log in instead.");
+  const id = nid();
+  const passwordHash = await hashPassword(input.password);
+  await asActor(service, () =>
+    sql(
+      `insert into users (id, email, password_hash, name, role, status, public_slug, date_of_birth, terms_version, terms_accepted_at)
+       values ($1,$2,$3,$4,'student','active',$5,$6,$7,now())`,
+      [id, email, passwordHash, name, slugify(name), input.dateOfBirth, TERMS_VERSION],
+    ),
+  );
+  let guardianUrl: string | null = null;
+  if (minor && guardian) {
+    await asActor(service, () =>
+      sql(
+        `insert into guardian_consents (id, user_id, guardian_name, guardian_email, guardian_phone, relationship, consent_ip, consent_user_agent)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [nid(), id, guardian.name.trim(), guardian.email.trim().toLowerCase(), guardian.phone.trim(), guardian.relationship, input.ip, input.userAgent.slice(0, 300)],
+      ),
+    );
+    guardianUrl = await issueToken(id, "guardian", input.origin, "/guardian/confirm?token=");
+    await sendEmail({
+      to: guardian.email.trim().toLowerCase(),
+      subject: `Please confirm ${name}'s SkillKonnect account`,
+      text: `${name} has asked to learn on SkillKonnect and named you as their ${guardian.relationship.toLowerCase()}.\n\nConfirm the account within 14 days:\n${guardianUrl}\n\nUntil you confirm, ${name} can browse and watch free previews only. Only you can pay. If you do not confirm within 14 days, the account is deleted.\n\nIf you did not expect this, you can ignore it.`,
+    });
+  }
+  const verifyUrl = await issueToken(id, "verify", input.origin, "/verify-email?token=");
+  await sendEmail({
+    to: email,
+    subject: "Welcome to SkillKonnect",
+    text: `Welcome, ${name}.\n\nConfirm your email:\n${verifyUrl}\n\n${minor ? "Your guardian also has 14 days to confirm the account. Until then you can browse and watch free previews. Only your guardian can pay.\n\n" : ""}If you did not create this account, you can ignore this message.`,
+  });
+  await audit(name, "Registered", `${email} terms ${TERMS_VERSION}`);
+  const showLinks = !mailConfigured();
+  return { verifyUrl: showLinks ? verifyUrl : null, guardianUrl: showLinks ? guardianUrl : null };
+}
+
+export async function createFirstAdmin(input: { name: string; email: string; password: string; origin: string }) {
+  await ensureSeed();
+  const admins = await asActor(service, () => sql("select id from users where role = 'admin' limit 1"));
+  if (admins.length) throw new AppError("An administrator already exists. Log in instead.");
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim();
+  if (name.length < 2 || !validEmail(email) || !validPassword(input.password)) throw new AppError("Enter a name, a valid email, and a password with a letter and a number.");
+  const id = nid();
+  const passwordHash = await hashPassword(input.password);
+  await asActor(service, () =>
+    sql(
+      `insert into users (id, email, password_hash, name, role, status, email_verified_at, public_slug) values ($1,$2,$3,$4,'admin','active',now(),$5)`,
+      [id, email, passwordHash, name, slugify(name)],
+    ),
+  );
+  await audit(name, "Created the first administrator", email);
+  return saveSession(id);
+}
+
+export async function loginAccount(input: { email: string; password: string; ip: string }) {
+  const email = input.email.trim().toLowerCase();
+  if (!(await rateLimit(`login:${input.ip}:${email}`, 8))) throw new AppError("Too many attempts. Wait a few minutes and try again.");
+  await ensureSeed();
+  await purgeExpiredTeens();
+  const rows = await asActor(service, () => sql<UserRow>("select * from users where email = $1", [email]));
+  const user = rows[0];
+  if (!user || !(await verifyPassword(input.password, user.password_hash))) throw new AppError("That email and password do not match.");
+  await audit(user.name, "Logged in", user.email);
+  return saveSession(user.id);
+}
+
+export async function verifyEmailToken(token: string) {
+  const userId = await consumeToken(token, "verify");
+  await asActor(service, () => sql("update users set email_verified_at = now() where id = $1", [userId]));
+  return saveSession(userId);
+}
+
+export async function requestPasswordReset(input: { email: string; origin: string; ip: string }) {
+  const email = input.email.trim().toLowerCase();
+  if (!(await rateLimit(`reset:${input.ip}`, 8))) throw new AppError("Too many attempts. Wait a few minutes and try again.");
+  await ensureSeed();
+  const rows = await asActor(service, () => sql<{ id: string }>("select id from users where email = $1", [email]));
+  if (!rows[0]) return { resetUrl: null as string | null };
+  const resetUrl = await issueToken(rows[0].id, "reset", input.origin, "/reset-password?token=");
+  await sendEmail({
+    to: email,
+    subject: "Reset your SkillKonnect password",
+    text: `Use this link within one hour to choose a new password:\n${resetUrl}\n\nIf you did not ask for this, you can ignore it.`,
+  });
+  return { resetUrl: mailConfigured() ? null : resetUrl };
+}
+
+export async function resetPassword(token: string, password: string) {
+  if (!validPassword(password)) throw new AppError("Use at least 8 characters, including a letter and a number.");
+  const userId = await consumeToken(token, "reset");
+  const passwordHash = await hashPassword(password);
+  await asActor(service, () => sql("update users set password_hash = $2 where id = $1", [userId, passwordHash]));
+  return saveSession(userId);
+}
+
+export async function userBySession(token: string): Promise<UserRow | null> {
+  const rows = await asActor(service, () =>
+    sql<UserRow>(
+      `select u.* from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now()`,
+      [sha256(token)],
+    ),
+  );
+  return rows[0] ?? null;
+}
+
+export async function destroySession(token: string) {
+  await asActor(service, () => sql("delete from sessions where token_hash = $1", [sha256(token)]));
+}
+
+export async function enrolInCourse(userId: string, slug: string, origin: string) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  assertVerified(user);
+  await assertCanStudy(user);
+  const course = await mustCourse(slug);
+  if (course.status !== "published") throw new AppError("That course is not in the catalogue.");
+  const existing = await asActor(service, () => sql<{ status: string }>("select status from enrolments where user_id = $1 and course_slug = $2", [userId, slug]));
+  if (existing[0] && existing[0].status !== "refunded") return { status: "already" as const };
+  if (course.price_naira === 0) {
+    await writeEnrolment(userId, slug, "free");
+    await sendEmail({ to: user.email, subject: `You joined ${course.title}`, text: `You are enrolled on ${course.title}. Open it here:\n${origin}/learn/${slug}` });
+    await audit(user.name, "Enrolled", slug);
+    return { status: "enrolled" as const };
+  }
+  if ((await liveSubscription(userId)) && course.subscription_eligible && course.owner === "leenkonnect") {
+    await writeEnrolment(userId, slug, "subscription");
+    await sendEmail({ to: user.email, subject: `You joined ${course.title}`, text: `Your subscription covers ${course.title}.\n${origin}/learn/${slug}` });
+    return { status: "enrolled" as const };
+  }
+  return { status: "payment" as const };
+}
+
+export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian" }) {
+  const user = await mustUser(input.userId);
+  assertActive(user);
+  assertVerified(user);
+  const gate = await accountGate(user);
+  if ((gate === "pending" || gate === "revoked" || gate === "too_young") && input.payer !== "guardian") {
+    throw new AppError("Only a parent or guardian can pay while this account is waiting for confirmation.");
+  }
+  if (gate === "revoked" || gate === "too_young") throw new AppError("This account cannot make a payment.");
+  const settings = await readSettings();
+  let net = 0;
+  let description = "";
+  let subaccount = "";
+  if (input.kind === "course") {
+    const course = await mustCourse(input.slug ?? "");
+    if (course.status !== "published" || course.price_naira <= 0) throw new AppError("That course does not need a payment.");
+    net = course.price_naira;
+    description = course.title;
+    if (course.instructor_id) {
+      const instructor = await mustUser(course.instructor_id);
+      subaccount = instructor.paystack_subaccount;
+    }
+  } else {
+    net = input.planId === "annual" ? settings.annual : settings.monthly;
+    description = input.planId === "annual" ? "SkillKonnect annual subscription" : "SkillKonnect monthly subscription";
+  }
+  const priced = vatOf(net, settings.vatRate, settings.vatEnabled);
+  const reference = `PSK-${nid()}`;
+  const shares = splitAmount(priced.net, input.kind);
+  const platformShare = priced.total - shares.instructor;
+  const mode = paymentsMode();
+  await asActor(service, () =>
+    sql(
+      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
+       values ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10,$11,$12,$13)`,
+      [nid(), user.id, reference, description, priced.total, priced.net, priced.vat, input.kind, input.slug ?? null, input.planId ?? null, shares.instructor, platformShare, mode],
+    ),
+  );
+  if (mode === "simulated") {
+    await fulfilPayment(reference);
+    return { mode, reference, url: `${input.origin}/checkout/success?reference=${reference}` };
+  }
+  let url = "";
+  try {
+    url = await initializePaystack({
+      email: user.email,
+      amountNaira: priced.total,
+      reference,
+      callbackUrl: `${input.origin}/checkout/success?reference=${reference}`,
+      subaccount: subaccount || undefined,
+      metadata: { userId: user.id, kind: input.kind, slug: input.slug ?? "" },
+    });
+  } catch (error) {
+    throw new AppError(error instanceof Error ? error.message : "Payment could not start.");
+  }
+  return { mode, reference, url };
+}
+
+export async function fulfilPayment(reference: string) {
+  const rows = await asActor(service, () =>
+    sql<{
+      id: string;
+      user_id: string;
+      status: string;
+      kind: "course" | "subscription";
+      course_slug: string | null;
+      plan_id: string | null;
+      description: string;
+      amount_naira: number;
+      net_naira: number;
+      vat_naira: number;
+    }>("select * from payments where reference = $1", [reference]),
+  );
+  const payment = rows[0];
+  if (!payment || payment.status === "paid") return;
+  await asActor(service, () => sql("update payments set status = 'paid' where reference = $1 and status = 'pending'", [reference]));
+  const user = await mustUser(payment.user_id);
+  if (payment.kind === "course" && payment.course_slug) await writeEnrolment(user.id, payment.course_slug, "purchase");
+  if (payment.kind === "subscription" && payment.plan_id) {
+    const renews = new Date();
+    renews.setUTCMonth(renews.getUTCMonth() + (payment.plan_id === "annual" ? 12 : 1));
+    await asActor(service, () => sql("update subscriptions set status = 'expired' where user_id = $1 and status in ('active', 'cancels_at_period_end')", [user.id]));
+    await asActor(service, () =>
+      sql("insert into subscriptions (id, user_id, plan_id, status, renews_on) values ($1,$2,$3,'active',$4)", [nid(), user.id, payment.plan_id, renews.toISOString()]),
+    );
+  }
+  const net = Number(payment.net_naira || payment.amount_naira);
+  const vat = Number(payment.vat_naira || 0);
+  const total = Number(payment.amount_naira);
+  await sendEmail({
+    to: user.email,
+    subject: "SkillKonnect payment receipt",
+    text: `Receipt ${reference}\n${payment.description}\nPrice: ₦${net}\nVAT: ₦${vat}\nTotal: ₦${total}\nThis ${paymentsMode() === "simulated" ? "was a simulated payment. No money moved." : "payment was received."}`,
+  });
+  await audit(user.name, "Payment succeeded", reference);
+}
+
+export async function applyPaystackEvent(raw: string, signature: string | null) {
+  if (!verifyPaystackSignature(raw, signature)) throw new AppError("The payment signature did not match.");
+  const event = JSON.parse(raw) as { event?: string; data?: { reference?: string } };
+  if (event.event === "charge.success" && event.data?.reference) await fulfilPayment(event.data.reference);
+}
+
+export async function recordRefund(actorId: string, paymentId: string, billingError = false) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can record a refund.");
+  const rows = await asActor(service, () => sql<Record<string, unknown>>("select * from payments where id = $1", [paymentId]));
+  const payment = rows[0];
+  if (!payment || payment.status !== "paid") throw new AppError("That payment cannot be refunded.");
+  const progress = payment.course_slug ? await progressFor(String(payment.user_id), String(payment.course_slug)) : 0;
+  const certs = payment.course_slug
+    ? await asActor(service, () => sql("select id from certificates where user_id = $1 and course_slug = $2", [payment.user_id, payment.course_slug]))
+    : [];
+  const { refundDecision } = await import("@/server/rules");
+  const decision = refundDecision({
+    kind: payment.kind as "course" | "subscription",
+    paidAt: new Date(String(payment.created_at)),
+    now: new Date(),
+    progressPercent: progress,
+    hasCertificate: certs.length > 0,
+    billingError,
+  });
+  if (!decision.ok) throw new AppError(decision.reason);
+  const refundTotal = Number(payment.amount_naira);
+  if (payment.mode === "paystack") await refundPaystack(String(payment.reference));
+  await asActor(service, () => sql("update payments set status = 'refunded', refund_reason = $2 where id = $1", [paymentId, decision.reason]));
+  const payer = await asActor(service, () => sql<{ email: string }>("select email from users where id = $1", [payment.user_id]));
+  if (payer[0]) {
+    await sendEmail({
+      to: payer[0].email,
+      subject: "SkillKonnect refund",
+      text: `Refund ${payment.reference}\n₦${refundTotal} has been recorded. That is the full amount paid, including VAT.`,
+    });
+  }
+  if (payment.course_slug) {
+    await asActor(service, () => sql("update enrolments set status = 'refunded' where user_id = $1 and course_slug = $2", [payment.user_id, payment.course_slug]));
+  }
+  await audit(actor.name, "Recorded refund", String(payment.reference));
+  return decision.reason;
+}
+
+export async function toggleLesson(userId: string, lessonId: string) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  const lesson = await lessonRow(lessonId);
+  await assertEnrolled(user, lesson.course_slug);
+  const existing = await asActor(service, () => sql("select lesson_id from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
+  if (existing.length) await asActor(service, () => sql("delete from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
+  else await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+  await maybeCertify(userId, lesson.course_slug);
+}
+
+export async function submitQuizAttempt(userId: string, quizId: string, answers: Record<string, string>) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  const quizzes = await asActor(service, () => sql<{ course_slug: string; pass_mark: number; questions: QuizQuestion[] | string }>("select * from quizzes where id = $1", [quizId]));
+  const quiz = quizzes[0];
+  if (!quiz) throw new AppError("Quiz not found.");
+  await assertEnrolled(user, quiz.course_slug);
+  const settings = await readSettings();
+  const prior = await asActor(service, () =>
+    sql<{ score_percent: number; passed: boolean; created_at: string }>("select score_percent, passed, created_at from quiz_attempts where user_id = $1 and quiz_id = $2 order by created_at", [userId, quizId]),
+  );
+  const locks = await asActor(service, () => sql<{ locked_until: string }>("select locked_until from quiz_locks where user_id = $1 and quiz_id = $2", [userId, quizId]));
+  const stamps: AttemptStamp[] = prior.map((row) => ({ passed: Boolean(row.passed), scorePercent: Number(row.score_percent), createdAt: new Date(row.created_at).toISOString() }));
+  const before = quizAllowance({ attempts: stamps, lockedUntil: locks[0] ? new Date(locks[0].locked_until).toISOString() : null, now: new Date(), limit: settings.quizAttempts });
+  if (before.locked) throw new AppError(`This quiz is locked for ${settings.quizLockHours} hours after ${settings.quizAttempts} failed attempts. Rewatch the module, then you can try again.`);
+  if (before.remaining <= 0) throw new AppError(before.bestPassed ? "Your highest score stands. There are no attempts left in this round." : "There are no attempts left in this round.");
+  const questions = parseJson<QuizQuestion[]>(quiz.questions, []);
+  const scored = scoreQuiz(questions, answers, quiz.pass_mark || PASS_MARK);
+  const now = new Date();
+  await asActor(service, () =>
+    sql(
+      `insert into quiz_attempts (id, user_id, quiz_id, answers, correct, total, score_percent, passed, created_at) values ($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9)`,
+      [nid(), userId, quizId, JSON.stringify(answers), scored.correct, scored.total, scored.scorePercent, scored.passed, now.toISOString()],
+    ),
+  );
+  const after = quizAllowance({
+    attempts: [...stamps, { passed: scored.passed, scorePercent: scored.scorePercent, createdAt: now.toISOString() }],
+    lockedUntil: before.lockedUntil,
+    now,
+    limit: settings.quizAttempts,
+  });
+  let lockedUntil: string | null = null;
+  if (after.shouldLock) {
+    lockedUntil = new Date(now.getTime() + settings.quizLockHours * 60 * 60 * 1000).toISOString();
+    await asActor(service, () =>
+      sql(
+        `insert into quiz_locks (user_id, quiz_id, locked_until) values ($1,$2,$3)
+         on conflict (user_id, quiz_id) do update set locked_until = excluded.locked_until`,
+        [userId, quizId, lockedUntil],
+      ),
+    );
+  }
+  if (scored.passed) await maybeCertify(userId, quiz.course_slug);
+  return { ...scored, best: Math.max(after.best, scored.scorePercent), remaining: after.shouldLock ? 0 : after.remaining, lockedUntil };
+}
+
+export async function submitAssignmentWork(userId: string, assignmentId: string, text: string, file?: { name: string; data: Buffer }, link = "") {
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  const body = text.trim();
+  if (link && !/^https:\/\//i.test(link)) throw new AppError("The link must start with https://");
+  if (body.length < 10 && !link && !file) throw new AppError("Write at least a short answer, or add a file or a link.");
+  if (file && file.data.byteLength > 5 * 1024 * 1024) throw new AppError("The file is over 5 MB.");
+  const tasks = await asActor(service, () => sql<{ course_slug: string; due_days: number | null }>("select * from assignments where id = $1", [assignmentId]));
+  const task = tasks[0];
+  if (!task) throw new AppError("Assignment not found.");
+  await assertEnrolled(user, task.course_slug);
+  const enrolment = await asActor(service, () => sql<{ started_on: string }>("select started_on from enrolments where user_id = $1 and course_slug = $2 and status <> 'refunded'", [userId, task.course_slug]));
+  const due = dueFromEnrolment(String(enrolment[0].started_on), task.due_days);
+  const late = daysLate(due, new Date());
+  const penalty = latePenalty(late);
+  if (!penalty.accepted) throw new AppError("This assignment is more than 3 days late, so it is no longer accepted.");
+  const open = await asActor(service, () => sql<{ id: string; status: string }>("select id, status from submissions where assignment_id = $1 and user_id = $2", [assignmentId, userId]));
+  if (open[0] && (open[0].status === "submitted" || open[0].status === "under_review")) throw new AppError("This submission is already with the instructor.");
+  const settings = await readSettings();
+  const used = open[0]
+    ? await asActor(service, () => sql<{ n: number }>("select count(*)::int as n from attempts where submission_id = $1", [open[0].id]))
+    : [{ n: 0 }];
+  if (Number(used[0]?.n ?? 0) >= settings.assignmentSubmissions) throw new AppError("You have used the original submission and both resubmissions.");
+  const submissionId = open[0]?.id ?? nid();
+  if (!open[0]) {
+    await asActor(service, () => sql("insert into submissions (id, assignment_id, user_id, status) values ($1,$2,$3,'submitted')", [submissionId, assignmentId, userId]));
+  } else {
+    await asActor(service, () => sql("update submissions set status = 'submitted' where id = $1", [submissionId]));
+  }
+  await asActor(service, () =>
+    sql(
+      `insert into attempts (id, submission_id, body, file_name, file_data, link_url, days_late, penalty_percent, status) values ($1,$2,$3,$4,$5,$6,$7,$8,'submitted')`,
+      [nid(), submissionId, body, file?.name ?? "", file?.data ?? null, link, late, penalty.percent],
+    ),
+  );
+  return { daysLate: late, penalty: penalty.percent };
+}
+
+export async function gradeAttempt(actorId: string, submissionId: string, decision: "graded" | "revision_requested", feedback: string, grade?: number) {
+  const actor = await mustUser(actorId);
+  const rows = await asActor(service, () =>
+    sql<{ user_id: string; course_slug: string; instructor_id: string | null }>(
+      `select s.user_id, a.course_slug, c.instructor_id from submissions s
+       join assignments a on a.id = s.assignment_id join courses c on c.slug = a.course_slug where s.id = $1`,
+      [submissionId],
+    ),
+  );
+  const row = rows[0];
+  if (!row) throw new AppError("Submission not found.");
+  const allowed = actor.role === "admin" || actor.role === "course_manager" || (actor.role === "instructor" && row.instructor_id === actor.id);
+  if (!allowed) throw new AppError("You cannot mark this submission.");
+  if (decision === "graded" && (grade == null || grade < 0 || grade > 100)) throw new AppError("Enter a mark from 0 to 100.");
+  await asActor(service, () =>
+    sql(
+      `update attempts set status = $2, grade = $3, feedback = $4 where id = (
+         select id from attempts where submission_id = $1 order by submitted_at desc limit 1
+       )`,
+      [submissionId, decision, decision === "graded" ? grade : null, feedback.trim()],
+    ),
+  );
+  await asActor(service, () => sql("update submissions set status = $2 where id = $1", [submissionId, decision]));
+  if (decision === "graded") await maybeCertify(row.user_id, row.course_slug);
+  await audit(actor.name, decision === "graded" ? "Graded submission" : "Requested revision", submissionId);
+}
+
+export async function addDiscussionPost(userId: string, slug: string, title: string, body: string) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  await assertEnrolled(user, slug);
+  if (title.trim().length < 3 || body.trim().length < 3) throw new AppError("Add a title and a message.");
+  await asActor(service, () => sql("insert into posts (id, course_slug, user_id, title, body) values ($1,$2,$3,$4,$5)", [nid(), slug, userId, title.trim(), body.trim()]));
+}
+
+export async function addDiscussionReply(userId: string, postId: string, body: string) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  const posts = await asActor(service, () => sql<{ course_slug: string }>("select course_slug from posts where id = $1", [postId]));
+  if (!posts[0]) throw new AppError("That discussion was not found.");
+  await assertEnrolled(user, posts[0].course_slug);
+  if (body.trim().length < 2) throw new AppError("Write a reply.");
+  await asActor(service, () => sql("insert into replies (id, post_id, user_id, body) values ($1,$2,$3,$4)", [nid(), postId, userId, body.trim()]));
+}
+
+export async function createCourse(actorId: string, input: { title: string; summary: string; category: string; priceNaira: number; subscriptionEligible: boolean; publish: boolean }) {
+  const actor = await mustUser(actorId);
+  const admin = actor.role === "admin";
+  if (!admin && actor.role !== "instructor") throw new AppError("Only an approved instructor or an administrator can create a course.");
+  const title = input.title.trim();
+  if (title.length < 3 || input.summary.trim().length < 10) throw new AppError("Add a title and a short summary.");
+  const band = priceBand(admin ? "leenkonnect" : "instructor", input.priceNaira, admin);
+  if (band) throw new AppError(band);
+  const slug = slugify(title);
+  const status = admin && input.publish ? "published" : "draft";
+  await asActor(service, () =>
+    sql(
+      `insert into courses (slug, title, summary, description, category, level, duration, formats, price_naira, subscription_eligible, owner, instructor_id, instructor_name, status, objectives, prerequisites, audience, boundaries, completion)
+       values ($1,$2,$3,$3,$4,'Beginner','Self-paced',$5::jsonb,$6,$7,$8,$9,$10,$11,$12::jsonb,'[]'::jsonb,'', '[]'::jsonb, $13::jsonb)`,
+      [
+        slug,
+        title,
+        input.summary.trim(),
+        input.category || "IT support",
+        JSON.stringify(["self_paced"]),
+        input.priceNaira,
+        admin ? input.subscriptionEligible : false,
+        admin ? "leenkonnect" : "instructor",
+        admin ? null : actor.id,
+        actor.name,
+        status,
+        JSON.stringify(["To be completed by the instructor."]),
+        JSON.stringify(["Complete the lessons, pass the quizzes at 70%, and receive a grade on each assignment."]),
+      ],
+    ),
+  );
+  await asActor(service, () => sql("insert into modules (id, course_slug, title, week, outcome, position) values ($1,$2,'Lessons',1,'',1)", [nid(), slug]));
+  await audit(actor.name, "Created course", slug);
+  return slug;
+}
+
+export async function saveCourseSummary(actorId: string, slug: string, summary: string) {
+  await assertCanEdit(actorId, slug);
+  if (summary.trim().length < 10) throw new AppError("The summary is too short.");
+  await asActor(service, () => sql("update courses set summary = $2, description = $2 where slug = $1", [slug, summary.trim()]));
+}
+
+export async function saveCoursePrice(actorId: string, slug: string, priceNaira: number, subscriptionEligible: boolean) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can change a price.");
+  const course = await mustCourse(slug);
+  const band = priceBand(course.owner as "leenkonnect" | "instructor", priceNaira, true);
+  if (band) throw new AppError(band);
+  await asActor(service, () => sql("update courses set price_naira = $2, subscription_eligible = $3 where slug = $1", [slug, priceNaira, subscriptionEligible && course.owner === "leenkonnect"]));
+  await audit(actor.name, "Updated price", slug);
+}
+
+export async function addLessonToCourse(actorId: string, slug: string, input: { title: string; objective: string; body: string; moduleId?: string }) {
+  await assertCanEdit(actorId, slug);
+  if (input.title.trim().length < 3) throw new AppError("Add a lesson title.");
+  const modules = await asActor(service, () => sql<{ id: string }>("select id from modules where course_slug = $1 order by position limit 1", [slug]));
+  const moduleId = input.moduleId || modules[0]?.id;
+  if (!moduleId) throw new AppError("Add a module first.");
+  const id = nid();
+  await asActor(service, () =>
+    sql(
+      `insert into lessons (id, course_slug, module_id, title, kind, objective, paragraphs, position)
+       values ($1,$2,$3,$4,'reading',$5,$6::jsonb, (select coalesce(max(position),0)+1 from lessons where module_id = $3))`,
+      [id, slug, moduleId, input.title.trim(), input.objective.trim(), JSON.stringify(input.body.trim() ? [input.body.trim()] : [input.title.trim()])],
+    ),
+  );
+  return id;
+}
+
+export async function attachLessonVideo(actorId: string, lessonId: string, file: Buffer, filename: string) {
+  const lesson = await lessonRow(lessonId);
+  await assertCanEdit(actorId, lesson.course_slug);
+  if (!videoConfigured()) throw new AppError("Video storage is not configured yet. The lesson can stay as text until the keys are added.");
+  const stored = await uploadVideo(file, filename);
+  await asActor(service, () => sql("update lessons set video_public_id = $2, video_provider = $3, video_minutes = coalesce(video_minutes, 10), kind = 'video' where id = $1", [lessonId, stored.publicId, stored.provider]));
+}
+
+export async function attachCourseImage(actorId: string, slug: string, file: Buffer) {
+  await assertCanEdit(actorId, slug);
+  const publicId = await uploadImage(file);
+  await asActor(service, () => sql("update courses set image_public_id = $2 where slug = $1", [slug, publicId]));
+}
+
+export async function lessonPlayback(userId: string | null, lessonId: string, quality: VideoQuality) {
+  const lesson = await lessonRow(lessonId);
+  if (!userId) throw new AppError("Sign in to play this lesson.");
+  const user = await mustUser(userId);
+  const gate = await accountGate(user);
+  const previewOnly = gate === "pending" && lesson.preview;
+  if (!previewOnly) {
+    await assertCanStudy(user);
+    await assertEnrolled(user, lesson.course_slug);
+  }
+  if (!lesson.video_public_id) return null;
+  const provider = lesson.video_provider === "bunny" || lesson.video_provider === "cloudinary-upload" ? lesson.video_provider : "cloudinary";
+  return playbackUrl({ provider, publicId: lesson.video_public_id }, quality);
+}
+
+export async function addQuizQuestion(actorId: string, quizId: string, input: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[] }) {
+  if (input.prompt.trim().length < 5) throw new AppError("Write the question.");
+  const quizzes = await asActor(service, () => sql<{ id: string; course_slug: string; questions: unknown }>("select id, course_slug, questions from quizzes where id = $1", [quizId]));
+  if (!quizzes[0]) throw new AppError("Quiz not found.");
+  await assertCanEdit(actorId, quizzes[0].course_slug);
+  const questions = parseJson<QuizQuestion[]>(quizzes[0].questions, []);
+  questions.push({
+    id: nid(),
+    kind: input.kind,
+    prompt: input.prompt.trim(),
+    choices: input.choices,
+    correctId: input.correctId,
+    explanation: "Added by the instructor.",
+  });
+  await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizzes[0].id, JSON.stringify(questions)]));
+}
+
+export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number) {
+  await assertCanEdit(actorId, slug);
+  if (title.trim().length < 3) throw new AppError("Add an assignment title.");
+  await asActor(service, () =>
+    sql(
+      `insert into assignments (id, course_slug, title, objective, instructions, due_days) values ($1,$2,$3,$3,$4::jsonb,$5)`,
+      [nid(), slug, title.trim(), JSON.stringify(instructions.split("\n").map((line) => line.trim()).filter(Boolean)), dueDays],
+    ),
+  );
+}
+
+export async function setCourseStatus(actorId: string, slug: string, status: string) {
+  const actor = await mustUser(actorId);
+  const course = await mustCourse(slug);
+  if (status === "under_review") {
+    if (actor.role !== "instructor" || course.instructor_id !== actor.id) throw new AppError("Only the instructor can submit this course.");
+    await asActor(service, () => sql("update courses set status = 'under_review' where slug = $1", [slug]));
+  } else if (actor.role === "admin" || actor.role === "course_manager") {
+    if (!["draft", "published", "archived", "under_review"].includes(status)) throw new AppError("Unknown status.");
+    await asActor(service, () => sql("update courses set status = $2 where slug = $1", [slug, status]));
+  } else throw new AppError("You cannot change this status.");
+  await audit(actor.name, "Course status", `${slug} ${status}`);
+}
+
+export async function applyToTeach(userId: string, areas: string, outline: string, termsAccepted: boolean) {
+  const user = await mustUser(userId);
+  assertVerified(user);
+  if (!termsAccepted) throw new AppError("Accept the instructor terms before you apply.");
+  if (areas.trim().length < 3 || outline.trim().length < 20) throw new AppError("Describe what you teach and a short outline.");
+  await asActor(service, () =>
+    sql(
+      "insert into applications (id, user_id, areas, outline, status, terms_version, terms_accepted_at) values ($1,$2,$3,$4,'submitted',$5,now())",
+      [nid(), userId, areas.trim(), outline.trim(), TERMS_VERSION],
+    ),
+  );
+  await audit(user.name, "Applied to teach", `${user.email} terms ${TERMS_VERSION}`);
+}
+
+export async function setApplicationStatus(actorId: string, applicationId: string, status: string, note: string) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin" && actor.role !== "course_manager") throw new AppError("You cannot review applications.");
+  const rows = await asActor(service, () => sql<{ user_id: string }>("select user_id from applications where id = $1", [applicationId]));
+  if (!rows[0]) throw new AppError("Application not found.");
+  await asActor(service, () => sql("update applications set status = $2, note = $3 where id = $1", [applicationId, status, note.trim()]));
+  if (status === "approved") await asActor(service, () => sql("update users set role = 'instructor' where id = $1 and role = 'student'", [rows[0].user_id]));
+  await audit(actor.name, "Instructor application", `${applicationId} ${status}`);
+}
+
+export async function setUserAccount(actorId: string, userId: string, patch: { role?: string; status?: string }) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can change accounts.");
+  if (patch.role && !["student", "instructor", "course_manager", "admin", "support_officer"].includes(patch.role)) throw new AppError("Unknown role.");
+  if (patch.status && !["active", "suspended", "pending"].includes(patch.status)) throw new AppError("Unknown status.");
+  if (patch.role) await asActor(service, () => sql("update users set role = $2 where id = $1", [userId, patch.role]));
+  if (patch.status) await asActor(service, () => sql("update users set status = $2 where id = $1", [userId, patch.status]));
+  await audit(actor.name, "Updated account", userId);
+}
+
+export async function addSupportRequest(userId: string | null, topic: string, body: string) {
+  if (topic.trim().length < 3 || body.trim().length < 10) throw new AppError("Describe what you need help with.");
+  await asActor(service, () => sql("insert into support_requests (id, user_id, topic, body, status) values ($1,$2,$3,$4,'open')", [nid(), userId, topic.trim(), body.trim()]));
+}
+
+export async function setSupportStatus(actorId: string, id: string, status: string) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin" && actor.role !== "support_officer") throw new AppError("You cannot update support requests.");
+  await asActor(service, () => sql("update support_requests set status = $2 where id = $1", [id, status]));
+}
+
+export async function saveSettings(actorId: string, input: { monthly: number; annual: number; whatsapp: string; vatEnabled: boolean; vatRate: number; quizAttempts: number; quizLockHours: number; assignmentSubmissions: number }) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can change site settings.");
+  if (!Number.isInteger(input.monthly) || input.monthly < 0 || !Number.isInteger(input.annual) || input.annual < 0) throw new AppError("Enter whole naira amounts.");
+  if (!input.whatsapp.startsWith("https://")) throw new AppError("The community link must start with https://");
+  if (input.vatRate < 0 || input.vatRate > 100) throw new AppError("Enter a VAT rate from 0 to 100.");
+  if (!Number.isInteger(input.quizAttempts) || input.quizAttempts < 1 || !Number.isInteger(input.quizLockHours) || input.quizLockHours < 1) throw new AppError("Enter a quiz attempt limit and a lock of at least 1 hour.");
+  if (!Number.isInteger(input.assignmentSubmissions) || input.assignmentSubmissions < 1) throw new AppError("Enter how many assignment submissions are allowed.");
+  const pairs: [string, string][] = [
+    ["monthly_price", String(input.monthly)],
+    ["annual_price", String(input.annual)],
+    ["whatsapp_url", input.whatsapp.trim()],
+    ["vat_enabled", input.vatEnabled ? "true" : "false"],
+    ["vat_rate", String(input.vatRate)],
+    ["quiz_attempt_limit", String(input.quizAttempts)],
+    ["quiz_lock_hours", String(input.quizLockHours)],
+    ["assignment_submission_limit", String(input.assignmentSubmissions)],
+  ];
+  for (const [key, value] of pairs) {
+    await asActor(service, () => sql("insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [key, value]));
+  }
+  await audit(actor.name, "Updated settings", "prices");
+}
+
+export async function cancelRenewal(userId: string) {
+  await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
+}
+
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) {
+  const name = input.name.trim();
+  if (name.length < 2) throw new AppError("Enter your name.");
+  await asActor(service, () =>
+    sql("update users set name = $2, location = $3, bio = $4, paystack_subaccount = $5, portfolio_public = $6 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.subaccount.trim(), input.portfolioPublic]),
+  );
+}
+
+export async function changePassword(userId: string, current: string, next: string) {
+  const user = await mustUser(userId);
+  if (!(await verifyPassword(current, user.password_hash))) throw new AppError("The current password is not right.");
+  if (!validPassword(next)) throw new AppError("Use at least 8 characters, including a letter and a number.");
+  const passwordHash = await hashPassword(next);
+  await asActor(service, () => sql("update users set password_hash = $2 where id = $1", [userId, passwordHash]));
+}
+
+export async function attemptFile(userId: string, attemptId: string) {
+  const user = await mustUser(userId);
+  const rows = await asActor(service, () =>
+    sql<{ file_name: string; file_data: Buffer | null; owner: string; instructor_id: string | null }>(
+      `select a.file_name, a.file_data, s.user_id as owner, c.instructor_id
+       from attempts a join submissions s on s.id = a.submission_id
+       join assignments g on g.id = s.assignment_id join courses c on c.slug = g.course_slug
+       where a.id = $1`,
+      [attemptId],
+    ),
+  );
+  const row = rows[0];
+  if (!row?.file_data) return null;
+  const allowed = row.owner === user.id || user.role === "admin" || user.role === "course_manager" || row.instructor_id === user.id;
+  if (!allowed) throw new AppError("You cannot open that file.");
+  return { name: row.file_name || "submission", data: row.file_data };
+}
+
+async function maybeCertify(userId: string, slug: string) {
+  const user = await mustUser(userId);
+  const course = await mustCourse(slug);
+  const lessons = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = $1", [slug]));
+  const done = await asActor(service, () => sql<{ lesson_id: string }>("select lesson_id from lesson_progress where user_id = $1", [userId]));
+  const doneSet = new Set(done.map((row) => row.lesson_id));
+  if (lessons.some((lesson) => !doneSet.has(lesson.id))) return;
+  const quizzes = await asActor(service, () => sql<{ id: string }>("select id from quizzes where course_slug = $1", [slug]));
+  for (const quiz of quizzes) {
+    const attempt = await asActor(service, () => sql<{ passed: boolean }>("select passed from quiz_attempts where user_id = $1 and quiz_id = $2 and passed = true limit 1", [userId, quiz.id]));
+    if (!attempt.length) return;
+  }
+  const tasks = await asActor(service, () => sql<{ id: string }>("select id from assignments where course_slug = $1", [slug]));
+  for (const task of tasks) {
+    const graded = await asActor(service, () =>
+      sql<{ grade: number | null; penalty_percent: number }>(
+        `select a.grade, a.penalty_percent from attempts a join submissions s on s.id = a.submission_id
+         where s.assignment_id = $1 and s.user_id = $2 and s.status = 'graded' order by a.submitted_at desc limit 1`,
+        [task.id, userId],
+      ),
+    );
+    const mark = graded[0];
+    if (!mark || mark.grade == null || recordedGrade(mark.grade, mark.penalty_percent) < PASS_MARK) return;
+  }
+  const existing = await asActor(service, () => sql("select id from certificates where user_id = $1 and course_slug = $2", [userId, slug]));
+  if (existing.length) return;
+  const id = await uniqueCertificateId();
+  const objectives = parseJson<string[]>(course.objectives, []);
+  const skills = String(course.skills_line || "").trim() || objectives.slice(0, 2).join(". ");
+  const minutes = await asActor(service, () => sql<{ n: number }>("select coalesce(sum(minutes), 0)::int as n from lessons where course_slug = $1", [slug]));
+  const modules = await asActor(service, () => sql<{ n: number }>("select count(*)::int as n from modules where course_slug = $1", [slug]));
+  const hours = Math.round((Number(minutes[0]?.n ?? 0) / 60) * 10) / 10;
+  await asActor(service, () =>
+    sql(
+      `insert into certificates (id, user_id, course_slug, student_name, course_title, skills_line, study_hours, module_count)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, userId, slug, user.name, course.title, skills, hours, Number(modules[0]?.n ?? 0)],
+    ),
+  );
+  await asActor(service, () => sql("update enrolments set status = 'completed' where user_id = $1 and course_slug = $2 and status = 'active'", [userId, slug]));
+  await sendEmail({
+    to: user.email,
+    subject: `Your certificate for ${course.title}`,
+    text: `You completed ${course.title}. Your certificate ID is ${id}. Anyone can check it on the public verification page.`,
+  });
+  await audit(user.name, "Certificate issued", id);
+}
+
+async function uniqueCertificateId(): Promise<string> {
+  for (let i = 0; i < 5; i += 1) {
+    const id = `SK-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 90000) + 10000)}`;
+    const rows = await asActor(service, () => sql("select id from certificates where id = $1", [id]));
+    if (!rows.length) return id;
+  }
+  return `SK-${new Date().getFullYear()}-${nid()}`;
+}
+
+async function issueToken(userId: string, purpose: string, origin: string, path: string) {
+  const token = randomBytes(32).toString("base64url");
+  const hours = purpose === "reset" ? 1 : purpose === "verify" ? 24 : 24 * 14;
+  const expires = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+  await asActor(service, () => sql("insert into email_tokens (id, user_id, purpose, token_hash, expires_at) values ($1,$2,$3,$4,$5)", [nid(), userId, purpose, sha256(token), expires]));
+  return `${origin}${path}${token}`;
+}
+
+async function consumeToken(token: string, purpose: string) {
+  const rows = await asActor(service, () =>
+    sql<{ id: string; user_id: string }>("select id, user_id from email_tokens where token_hash = $1 and purpose = $2 and used_at is null and expires_at > now()", [sha256(token), purpose]),
+  );
+  if (!rows[0]) throw new AppError("That link is invalid or has expired.");
+  await asActor(service, () => sql("update email_tokens set used_at = now() where id = $1", [rows[0].id]));
+  return rows[0].user_id;
+}
+
+async function saveSession(userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  await asActor(service, () => sql("insert into sessions (id, user_id, token_hash, expires_at) values ($1,$2,$3,$4)", [nid(), userId, sha256(token), expires]));
+  return token;
+}
+
+async function mustUser(id: string) {
+  const rows = await asActor(service, () => sql<UserRow>("select * from users where id = $1", [id]));
+  if (!rows[0]) throw new AppError("Account not found.");
+  return rows[0];
+}
+
+async function mustCourse(slug: string) {
+  const rows = await asActor(service, () =>
+    sql<{ slug: string; title: string; status: string; price_naira: number; subscription_eligible: boolean; owner: string; instructor_id: string | null; skills_line: string; objectives: unknown }>("select * from courses where slug = $1", [slug]),
+  );
+  if (!rows[0]) throw new AppError("Course not found.");
+  return rows[0];
+}
+
+async function lessonRow(id: string) {
+  const rows = await asActor(service, () => sql<{ id: string; course_slug: string; video_public_id: string; video_provider: string; preview: boolean }>("select * from lessons where id = $1", [id]));
+  if (!rows[0]) throw new AppError("Lesson not found.");
+  return rows[0];
+}
+
+function assertActive(user: UserRow) {
+  if (user.status === "suspended") throw new AppError("This account is suspended.");
+}
+
+function assertVerified(user: UserRow) {
+  if (!user.email_verified_at) throw new AppError("Confirm your email before continuing. The link is in your inbox, or on the check-email page if email delivery is not configured.");
+}
+
+async function assertEnrolled(user: UserRow, slug: string) {
+  if (user.role === "admin" || user.role === "course_manager") return;
+  const course = await mustCourse(slug);
+  if (user.role === "instructor" && course.instructor_id === user.id) return;
+  const rows = await asActor(service, () => sql("select id from enrolments where user_id = $1 and course_slug = $2 and status <> 'refunded'", [user.id, slug]));
+  if (!rows.length) throw new AppError("Enrol on this course before you continue.");
+  assertVerified(user);
+}
+
+async function assertCanEdit(actorId: string, slug: string) {
+  const actor = await mustUser(actorId);
+  const course = await mustCourse(slug);
+  const allowed = actor.role === "admin" || (actor.role === "instructor" && course.instructor_id === actor.id);
+  if (!allowed) throw new AppError("You cannot edit this course.");
+}
+
+async function writeEnrolment(userId: string, slug: string, access: string) {
+  await asActor(service, () =>
+    sql(
+      `insert into enrolments (id, user_id, course_slug, access, status) values ($1,$2,$3,$4,'active')
+       on conflict (user_id, course_slug) do update set access = excluded.access, status = 'active', started_on = now()`,
+      [nid(), userId, slug, access],
+    ),
+  );
+}
+
+async function liveSubscription(userId: string) {
+  const rows = await asActor(service, () =>
+    sql("select id from subscriptions where user_id = $1 and status in ('active', 'cancels_at_period_end') and renews_on > now()", [userId]),
+  );
+  return rows.length > 0;
+}
+
+export async function progressFor(userId: string, slug: string) {
+  const totals = await asActor(service, () => sql<{ n: number }>("select count(*)::int as n from lessons where course_slug = $1", [slug]));
+  const done = await asActor(service, () =>
+    sql<{ n: number }>("select count(*)::int as n from lesson_progress p join lessons l on l.id = p.lesson_id where p.user_id = $1 and l.course_slug = $2", [userId, slug]),
+  );
+  const total = Number(totals[0]?.n ?? 0);
+  if (!total) return 0;
+  return Math.round((Number(done[0]?.n ?? 0) / total) * 100);
+}
+
+export async function readSettings() {
+  await ensureSeed();
+  const rows = await asActor(service, () => sql<{ key: string; value: string }>("select key, value from settings"));
+  const map = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  return {
+    monthly: Number(map.monthly_price ?? 2000),
+    annual: Number(map.annual_price ?? 20000),
+    whatsapp: map.whatsapp_url ?? "",
+    vatEnabled: (map.vat_enabled ?? "true") !== "false",
+    vatRate: Number(map.vat_rate ?? 7.5),
+    quizAttempts: Number(map.quiz_attempt_limit ?? 3),
+    quizLockHours: Number(map.quiz_lock_hours ?? 24),
+    assignmentSubmissions: Number(map.assignment_submission_limit ?? 3),
+  };
+}
+
+function asIso(value: unknown) {
+  return value instanceof Date ? value.toISOString() : String(value ?? "");
+}
+
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (typeof value === "string") return JSON.parse(value) as T;
+  if (value == null) return fallback;
+  return value as T;
+}
+
+export async function hasAdmin() {
+  await ensureSeed();
+  const rows = await asActor(service, () => sql("select id from users where role = 'admin' limit 1"));
+  return rows.length > 0;
+}
+
+export type PublicCertificate = {
+  id: string;
+  status: "valid" | "revoked" | "hidden";
+  student_name?: string;
+  course_title?: string;
+  course_slug?: string;
+  issued_on?: string;
+  skills_line?: string;
+  study_hours?: number;
+  module_count?: number;
+};
+
+export async function publicCertificate(id: string): Promise<PublicCertificate | null> {
+  await ensureSeed();
+  const rows = await asActor(service, () =>
+    sql<{ id: string; student_name: string; course_title: string; course_slug: string; issued_on: string; listed: boolean; revoked_at: string | null; skills_line: string; study_hours: number; module_count: number }>(
+      "select id, student_name, course_title, course_slug, issued_on, listed, revoked_at, skills_line, study_hours, module_count from certificates where id = $1",
+      [id],
+    ),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  if (row.listed === false) return { id: row.id, status: "hidden" };
+  const shared = {
+    id: row.id,
+    student_name: row.student_name,
+    course_title: row.course_title,
+    course_slug: row.course_slug,
+    issued_on: asIso(row.issued_on),
+    skills_line: row.skills_line,
+    study_hours: Number(row.study_hours || 0),
+    module_count: Number(row.module_count || 0),
+  };
+  if (row.revoked_at) return { ...shared, status: "revoked" };
+  return { ...shared, status: "valid" };
+}
+
+export async function certificateFile(id: string) {
+  await ensureSeed();
+  const rows = await asActor(service, () =>
+    sql<{
+      id: string;
+      user_id: string;
+      student_name: string;
+      course_title: string;
+      issued_on: string | Date;
+      listed: boolean;
+      revoked_at: string | null;
+      skills_line: string;
+      study_hours: number;
+      module_count: number;
+    }>("select id, user_id, student_name, course_title, issued_on, listed, revoked_at, skills_line, study_hours, module_count from certificates where id = $1", [id]),
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.user_id,
+    listed: row.listed !== false,
+    revoked: Boolean(row.revoked_at),
+    studentName: row.student_name,
+    courseTitle: row.course_title,
+    issuedOn: asIso(row.issued_on),
+    skillsLine: row.skills_line,
+    studyHours: Number(row.study_hours || 0),
+    moduleCount: Number(row.module_count || 0),
+  };
+}
+
+export async function publicPortfolio(slug: string) {
+  await ensureSeed();
+  const users = await asActor(service, () => sql<{ id: string; name: string; bio: string; portfolio_public: boolean }>("select id, name, bio, portfolio_public from users where public_slug = $1", [slug]));
+  const user = users[0];
+  if (!user || user.portfolio_public !== true) return null;
+  const items = await asActor(service, () =>
+    sql<{ title: string; course_title: string; grade: number; penalty_percent: number; feedback: string }>(
+      `select g.title, c.title as course_title, a.grade, a.penalty_percent, a.feedback
+       from attempts a
+       join submissions s on s.id = a.submission_id
+       join assignments g on g.id = s.assignment_id
+       join courses c on c.slug = g.course_slug
+       where s.user_id = $1 and s.status = 'graded' and a.grade is not null
+       order by a.submitted_at desc`,
+      [user.id],
+    ),
+  );
+  return {
+    name: user.name,
+    bio: user.bio,
+    items: items.map((item) => ({ title: item.title, course: item.course_title, grade: recordedGrade(item.grade, item.penalty_percent), feedback: item.feedback })),
+  };
+}
+
+export async function accountGate(user: UserRow | null): Promise<AccountGate> {
+  if (!user) return "adult";
+  const dob = dateOnly(user.date_of_birth);
+  if (!dob) return "adult";
+  const age = ageYears(dob, new Date());
+  if (age == null || age >= 18) return "adult";
+  if (age < 13) return "too_young";
+  const rows = await asActor(service, () => sql<{ confirmed_at: string | null; revoked_at: string | null }>("select confirmed_at, revoked_at from guardian_consents where user_id = $1", [user.id]));
+  const row = rows[0];
+  if (!row?.confirmed_at) return "pending";
+  if (row.revoked_at && new Date(row.revoked_at).getTime() > new Date(row.confirmed_at).getTime()) return "revoked";
+  return "confirmed";
+}
+
+async function assertCanStudy(user: UserRow) {
+  if (user.role !== "student") return;
+  const gate = await accountGate(user);
+  if (gate === "adult" || gate === "confirmed") return;
+  throw new AppError("A parent or guardian needs to confirm this account before you can enrol, pay, or join a discussion. Until then you can browse and watch free previews.");
+}
+
+export async function confirmGuardian(token: string, ip: string, userAgent: string) {
+  const userId = await consumeToken(token, "guardian");
+  await asActor(service, () =>
+    sql(
+      "update guardian_consents set confirmed_at = now(), confirm_ip = $2, confirm_user_agent = $3, revoked_at = null where user_id = $1",
+      [userId, ip, userAgent.slice(0, 300)],
+    ),
+  );
+}
+
+export async function requestGuardianPayment(userId: string, kind: "course" | "subscription", slug: string, planId: string, origin: string) {
+  const user = await mustUser(userId);
+  if ((await accountGate(user)) !== "pending") throw new AppError("A guardian payment link is only for an account that is still waiting for confirmation.");
+  const consent = await asActor(service, () => sql<{ guardian_email: string; guardian_name: string }>("select guardian_email, guardian_name from guardian_consents where user_id = $1", [userId]));
+  if (!consent[0]) throw new AppError("This account has no guardian on record.");
+  const url = `${await issueToken(userId, "pay", origin, "/guardian/pay?token=")}&kind=${encodeURIComponent(kind)}&slug=${encodeURIComponent(slug)}&plan=${encodeURIComponent(planId)}`;
+  await sendEmail({
+    to: consent[0].guardian_email,
+    subject: `Payment link for ${user.name}`,
+    text: `${user.name} asked you to pay for SkillKonnect. Only a parent or guardian can pay while the account is waiting for confirmation.\n\n${url}\n\nThe link expires in 14 days.`,
+  });
+  return { url: mailConfigured() ? null : url };
+}
+
+export async function payAsGuardian(token: string, input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string }) {
+  const userId = await peekToken(token, "pay");
+  return beginCheckout({ ...input, userId, payer: "guardian" });
+}
+
+export async function setCertificateListed(userId: string, certificateId: string, listed: boolean) {
+  const rows = await asActor(service, () => sql<{ user_id: string }>("select user_id from certificates where id = $1", [certificateId]));
+  if (rows[0]?.user_id !== userId) throw new AppError("That certificate is not on this account.");
+  await asActor(service, () => sql("update certificates set listed = $2 where id = $1", [certificateId, listed]));
+}
+
+export async function revokeCertificate(actorId: string, certificateId: string, reason: string) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can revoke a certificate.");
+  if (reason.trim().length < 3) throw new AppError("Record a reason. It is stored for administrators and is not shown on the public page.");
+  await asActor(service, () => sql("update certificates set revoked_at = now(), revoke_reason = $2 where id = $1", [certificateId, reason.trim()]));
+  await audit(actor.name, "Revoked certificate", certificateId);
+}
+
+export async function revokeConsent(actorId: string, consentId: string, note: string) {
+  const actor = await mustUser(actorId);
+  if (actor.role !== "admin") throw new AppError("Only an administrator can revoke guardian consent.");
+  await asActor(service, () => sql("update guardian_consents set revoked_at = now(), revoked_by = $2, revoke_note = $3 where id = $1", [consentId, actor.id, note.trim()]));
+  await audit(actor.name, "Revoked guardian consent", consentId);
+}
+
+export async function purgeExpiredTeens() {
+  const rows = await asActor(service, () =>
+    sql<{ id: string }>(
+      `select u.id from users u
+       join guardian_consents g on g.user_id = u.id
+       where g.confirmed_at is null
+         and g.consented_at < now() - interval '14 days'
+         and u.date_of_birth > current_date - interval '18 years'`,
+    ),
+  );
+  for (const row of rows) {
+    const payments = await asActor(service, () => sql<{ reference: string; mode: string; status: string }>("select reference, mode, status from payments where user_id = $1", [row.id]));
+    for (const payment of payments) {
+      if (payment.status === "paid" && payment.mode === "paystack") await refundPaystack(payment.reference).catch(() => undefined);
+    }
+    await asActor(service, () => sql("delete from users where id = $1", [row.id]));
+    await audit("SkillKonnect", "Deleted unconfirmed teen account", row.id);
+  }
+}
+
+async function peekToken(token: string, purpose: string) {
+  const rows = await asActor(service, () =>
+    sql<{ user_id: string }>("select user_id from email_tokens where token_hash = $1 and purpose = $2 and used_at is null and expires_at > now()", [sha256(token), purpose]),
+  );
+  if (!rows[0]) throw new AppError("That link is invalid or has expired.");
+  return rows[0].user_id;
+}
+
+function dateOnly(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? null;
+}
+
+export { ensureSeed };

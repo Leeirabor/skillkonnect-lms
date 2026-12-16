@@ -2,51 +2,33 @@
 
 import { CohortBanner, PriceNote } from "@/components/bits";
 import { StatusBadge, Workspace } from "@/components/shell";
-import {
-  assignments,
-  courses,
-  curricula,
-  getAssignment,
-  getCourse,
-  quizzes,
-  SPLIT,
-  studentNames,
-  users,
-} from "@/data/mock-data";
+import { CreateCourseForm } from "@/components/compose";
+import { SPLIT } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
-import { formatDate, formatWhen, naira } from "@/lib/format";
+import { formatWhen, naira } from "@/lib/format";
 import { progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useState } from "react";
 
-const sampleProgress: Record<string, number> = {
-  "chinedu:it-support-helpdesk": 42,
-  "emeka:it-support-helpdesk": 15,
-  "blessing:cybersecurity-fundamentals": 33,
-  "fatima:spreadsheets-for-support": 10,
-  "samuel:intro-to-computers-2024": 100,
-};
-
-function progressFor(studentId: string, slug: string, completed: string[]) {
-  if (studentId === "ada") return progressPercent(slug, completed);
-  return sampleProgress[`${studentId}:${slug}`] ?? 0;
+function progressFor(studentId: string, slug: string, completedByUser: Record<string, string[]>, curricula: Parameters<typeof progressPercent>[2]) {
+  return progressPercent(slug, completedByUser[studentId] ?? [], curricula);
 }
 
 export function MyCourses() {
   const demo = useDemo();
-  const mine = courses.filter((course) => course.instructorId === "elisha" || course.instructorId === "tunde");
+  const mine = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   return (
-    <Workspace title="My courses" lede="The sample instructor is Elisha Irabor. Status follows the approval flow: Draft, Under review, Published, Archived.">
+    <Workspace title="My courses" lede="Courses you create stay in draft until an administrator publishes them.">
+      <CreateCourseForm canPublish={false} />
       <ul className="stack">
         {mine.map((course) => (
           <li key={course.slug} className="card stack">
             <div className="flex flex-wrap gap-2">
               <StatusBadge status={demo.courseStatus[course.slug]} />
               {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)} example</span>}
-              {course.exampleCourse ? <span className="badge badge-muted">Example</span> : null}
             </div>
             <h2>{course.title}</h2>
-            <p className="hint">{course.owner === "leenkonnect" ? "Leenkonnect course" : "Outside instructor"} · {users.find((user) => user.id === course.instructorId)?.name}</p>
+            <p className="hint">{course.owner === "leenkonnect" ? "Leenkonnect course" : "Outside instructor"} · {demo.users.find((user) => user.id === course.instructorId)?.name}</p>
             <div className="flex flex-wrap gap-2">
               <Link className="btn btn-primary" href={`/instructor/courses/${course.slug}`}>
                 Edit
@@ -67,10 +49,10 @@ export function MyCourses() {
 
 export function Builder({ slug }: { slug: string }) {
   const demo = useDemo();
-  const course = getCourse(slug);
+  const course = demo.getCourse(slug);
   const [summary, setSummary] = useState(demo.courseEdits[slug]?.summary || course?.summary || "");
   const [title, setTitle] = useState("");
-  const modules = curricula[slug] ?? [];
+  const modules = demo.curricula[slug] ?? [];
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? "");
   const [note, setNote] = useState("");
   if (!course) return <Workspace title="Course not found"><p>That course is not in the sample data.</p></Workspace>;
@@ -81,7 +63,6 @@ export function Builder({ slug }: { slug: string }) {
         <p>
           Status <StatusBadge status={status} />
         </p>
-        {course.exampleCourse ? <p className="notice notice-warn">Example outline. The approved launch courses are IT Support and Cybersecurity Fundamentals.</p> : null}
         <form
           className="card stack"
           onSubmit={(event) => {
@@ -107,9 +88,26 @@ export function Builder({ slug }: { slug: string }) {
               </h3>
               <ul className="mt-2 grid">
                 {mod.lessons.map((lesson) => (
-                  <li key={lesson.id} className="flex min-h-11 items-center justify-between gap-2">
-                    <span>{lesson.title}</span>
-                    <span className="text-sm text-muted">{lesson.kind}</span>
+                  <li key={lesson.id} className="grid gap-2 py-2 sm:grid-cols-[1fr_auto] sm:items-center">
+                    <span>
+                      {lesson.title} <span className="text-sm text-muted">{lesson.hasVideo ? "Video attached" : lesson.kind}</span>
+                    </span>
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const input = event.currentTarget.elements.namedItem("file");
+                        const chosen = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
+                        if (!chosen) return;
+                        const result = await demo.uploadVideo(lesson.id, chosen);
+                        setNote(result.ok ? "Video stored." : result.error);
+                      }}
+                    >
+                      <input name="file" type="file" accept="video/*" aria-label={`Video for ${lesson.title}`} />
+                      <button className="btn btn-secondary" type="submit">
+                        Upload video
+                      </button>
+                    </form>
                   </li>
                 ))}
                 {demo.extras
@@ -178,9 +176,9 @@ export function Builder({ slug }: { slug: string }) {
 
 export function AssessmentBuilder({ slug }: { slug: string }) {
   const demo = useDemo();
-  const course = getCourse(slug);
-  const courseQuizzes = quizzes.filter((quiz) => quiz.courseSlug === slug);
-  const courseTasks = assignments.filter((item) => item.courseSlug === slug);
+  const course = demo.getCourse(slug);
+  const courseQuizzes = demo.quizList.filter((quiz) => quiz.courseSlug === slug);
+  const courseTasks = demo.assignments.filter((item) => item.courseSlug === slug);
   const [quizId, setQuizId] = useState(courseQuizzes[0]?.id ?? "");
   const [prompt, setPrompt] = useState("");
   const [kind, setKind] = useState<"multiple_choice" | "true_false">("multiple_choice");
@@ -289,7 +287,7 @@ export function SubmissionQueue() {
       </label>
       <ul className="stack">
         {rows.map((item) => {
-          const assignment = getAssignment(item.assignmentId);
+          const assignment = demo.getAssignment(item.assignmentId);
           return (
             <li key={item.id} className="card stack">
               <div className="flex flex-wrap gap-2">
@@ -297,7 +295,7 @@ export function SubmissionQueue() {
               </div>
               <h2>{assignment?.title}</h2>
               <p>
-                {studentNames[item.studentId]} · {getCourse(assignment?.courseSlug ?? "")?.title}
+                {demo.names[item.studentId]} · {demo.getCourse(assignment?.courseSlug ?? "")?.title}
               </p>
               <Link className="btn btn-primary" href={`/instructor/submissions/${item.id}`}>
                 Review
@@ -317,13 +315,13 @@ export function GradeView({ id }: { id: string }) {
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
   if (!submission) return <Workspace title="Submission not found"><p>It may have been cleared by Reset.</p></Workspace>;
-  const assignment = getAssignment(submission.assignmentId);
+  const assignment = demo.getAssignment(submission.assignmentId);
   const latest = submission.attempts.at(-1);
   return (
     <Workspace title="Grade submission" lede={assignment?.title}>
       <div className="stack">
         <p>
-          {studentNames[submission.studentId]} · <StatusBadge status={submission.status} />
+          {demo.names[submission.studentId]} · <StatusBadge status={submission.status} />
         </p>
         {latest ? (
           <article className="card stack">
@@ -385,17 +383,17 @@ export function GradeView({ id }: { id: string }) {
 export function StudentList() {
   const demo = useDemo();
   const rows = demo.enrolments.filter((item) => {
-    const course = getCourse(item.courseSlug);
-    return course?.instructorId === "elisha" || course?.instructorId === "tunde";
+    const course = demo.getCourse(item.courseSlug);
+    return course?.instructorId === demo.viewerId;
   });
   return (
     <Workspace title="Students and progress" lede="Ada’s bar follows lessons she has marked complete. Other rows are sample progress.">
       <ul className="stack">
         {rows.map((item) => (
           <li key={item.id} className="card stack">
-            <h2>{studentNames[item.studentId]}</h2>
-            <p>{getCourse(item.courseSlug)?.title}</p>
-            <p className="font-semibold">{progressFor(item.studentId, item.courseSlug, demo.completed)}% of lessons</p>
+            <h2>{demo.names[item.studentId]}</h2>
+            <p>{demo.getCourse(item.courseSlug)?.title}</p>
+            <p className="font-semibold">{progressFor(item.studentId, item.courseSlug, demo.progressByUser, demo.curricula)}% of lessons</p>
             <Link href={`/instructor/students/${item.studentId}`}>Open record</Link>
           </li>
         ))}
@@ -406,7 +404,7 @@ export function StudentList() {
 
 export function StudentRecord({ id }: { id: string }) {
   const demo = useDemo();
-  const person = users.find((user) => user.id === id);
+  const person = demo.users.find((user) => user.id === id);
   const enrolments = demo.enrolments.filter((item) => item.studentId === id);
   const work = demo.submissions.filter((item) => item.studentId === id);
   if (!person) return <Workspace title="Student not found"><p>Unknown sample learner.</p></Workspace>;
@@ -415,9 +413,9 @@ export function StudentRecord({ id }: { id: string }) {
       <div className="stack">
         {enrolments.map((item) => (
           <article key={item.id} className="card">
-            <h2>{getCourse(item.courseSlug)?.title}</h2>
+            <h2>{demo.getCourse(item.courseSlug)?.title}</h2>
             <p>
-              {progressFor(id, item.courseSlug, demo.completed)}% · {item.access} · {item.status}
+              {progressFor(id, item.courseSlug, demo.progressByUser, demo.curricula)}% · {item.access} · {item.status}
             </p>
           </article>
         ))}
@@ -426,7 +424,7 @@ export function StudentRecord({ id }: { id: string }) {
         {work.map((item) => (
           <article key={item.id} className="card">
             <StatusBadge status={item.status} />
-            <p className="mt-2">{getAssignment(item.assignmentId)?.title}</p>
+            <p className="mt-2">{demo.getAssignment(item.assignmentId)?.title}</p>
             <Link href={`/instructor/submissions/${item.id}`}>Review</Link>
           </article>
         ))}
@@ -436,167 +434,32 @@ export function StudentRecord({ id }: { id: string }) {
 }
 
 export function CohortList({ manage = false }: { manage?: boolean }) {
-  const demo = useDemo();
-  const [name, setName] = useState("March 2027");
-  const [slug, setSlug] = useState("it-support-helpdesk");
   return (
-    <Workspace title="Cohorts" lede="Phase 2. The same curriculum is reused. Attendance, the timetable and announcements belong to the cohort.">
-      <div className="stack">
-        <CohortBanner />
-        <ul className="stack">
-          {demo.cohorts.map((cohort) => (
-            <li key={cohort.id} className="card stack">
-              <h2>
-                {getCourse(cohort.courseSlug)?.title} · {cohort.name}
-              </h2>
-              <p>
-                {formatDate(cohort.start)} – {formatDate(cohort.end)} · {cohort.seats} seats
-              </p>
-              <Link className="btn btn-primary" href={manage ? `/manage/cohorts/${cohort.id}` : `/instructor/cohorts/${cohort.id}`}>
-                Open cohort
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {manage ? (
-          <form
-            className="card stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!name.trim()) return;
-              demo.addCohort(slug, name.trim());
-              setName("");
-            }}
-          >
-            <h2>New cohort</h2>
-            <label className="field">
-              <span>Course</span>
-              <select value={slug} onChange={(event) => setSlug(event.target.value)}>
-                {courses
-                  .filter((course) => course.formats.includes("cohort") || course.slug === "it-support-helpdesk")
-                  .map((course) => (
-                    <option key={course.slug} value={course.slug}>
-                      {course.title}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Name</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} />
-            </label>
-            <button className="btn btn-primary" type="submit">
-              Create cohort
-            </button>
-          </form>
-        ) : null}
-      </div>
+    <Workspace title={manage ? "Cohorts" : "Cohorts"} lede="Cohort courses are not open yet.">
+      <CohortBanner />
     </Workspace>
   );
 }
 
 export function CohortDesk({ id }: { id: string }) {
-  const demo = useDemo();
-  const cohort = demo.cohorts.find((item) => item.id === id);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  if (!cohort) return <Workspace title="Cohort not found"><p>It is not in the sample.</p></Workspace>;
-  const rows = demo.attendance.filter((row) => row.cohortId === id);
   return (
-    <Workspace title={cohort.name} lede={getCourse(cohort.courseSlug)?.title}>
-      <div className="stack">
-        <CohortBanner />
-        <section className="card stack">
-          <h2>Live session link</h2>
-          <p>Placeholder. The instructor will paste the meeting link here in the real app. This prototype does not open a call.</p>
-        </section>
-        <section className="stack">
-          <h2 className="text-2xl">Timetable</h2>
-          {cohort.sessions.map((session) => (
-            <article key={session.id} className="card">
-              <h3>{session.title}</h3>
-              <p>
-                {formatWhen(session.date)} · {session.start}–{session.end} WAT
-              </p>
-            </article>
-          ))}
-        </section>
-        <section className="stack">
-          <h2 className="text-2xl">Attendance</h2>
-          {rows.length === 0 ? <p>No attendance rows yet for this cohort.</p> : null}
-          {rows.map((row) => {
-            const session = cohort.sessions.find((item) => item.id === row.sessionId);
-            return (
-              <label key={row.id} className="card grid gap-2 sm:grid-cols-[1fr_12rem] sm:items-center">
-                <span>
-                  {studentNames[row.studentId]} · {session?.title ?? "Session"}
-                </span>
-                <select value={row.mark} onChange={(event) => demo.setAttendance(row.id, event.target.value as typeof row.mark)}>
-                  <option value="present">Present</option>
-                  <option value="late">Late</option>
-                  <option value="absent">Absent</option>
-                  <option value="not_yet">Not yet</option>
-                </select>
-              </label>
-            );
-          })}
-        </section>
-        <section className="stack">
-          <h2 className="text-2xl">Announcements</h2>
-          {cohort.announcements.map((item) => (
-            <article key={item.id} className="card">
-              <h3>{item.title}</h3>
-              <p>{item.body}</p>
-            </article>
-          ))}
-          <form
-            className="card stack"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!title.trim() || !body.trim()) return;
-              demo.addAnnouncement(id, title.trim(), body.trim());
-              setTitle("");
-              setBody("");
-            }}
-          >
-            <label className="field">
-              <span>Title</span>
-              <input value={title} onChange={(event) => setTitle(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Message</span>
-              <textarea value={body} onChange={(event) => setBody(event.target.value)} />
-            </label>
-            <button className="btn btn-primary" type="submit">
-              Post announcement
-            </button>
-          </form>
-        </section>
-      </div>
+    <Workspace title="Cohort">
+      <CohortBanner />
+      <p className="mt-4">There is no cohort {id}. Cohort courses are not open yet.</p>
     </Workspace>
   );
 }
 
 export function Earnings() {
   const demo = useDemo();
-  const [who, setWho] = useState<"elisha" | "tunde">("elisha");
-  const sales = demo.transactions.filter((item) => {
-    if (item.kind !== "course" || item.status !== "paid" || !item.courseSlug) return false;
-    return getCourse(item.courseSlug)?.instructorId === who;
-  });
-  const gross = sales.reduce((sum, item) => sum + item.amountNaira, 0);
+  const sales = demo.transactions.filter((item) => item.kind === "course" && (item.status === "paid" || item.status === "refunded"));
+  const gross = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amountNaira, 0);
+  const instructorShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.instructorShare, 0);
+  const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
   return (
-    <Workspace title="Earnings" lede="Individual course purchases only. 70% to the instructor and 30% to SkillKonnect, through Paystack split payments. Subscriptions are not split this way.">
+    <Workspace title="Earnings" lede="Individual course purchases only. 70% is recorded for the instructor and 30% for SkillKonnect. Subscriptions are not split.">
       <div className="stack">
         <PriceNote />
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={`btn ${who === "elisha" ? "btn-primary" : "btn-secondary"}`} onClick={() => setWho("elisha")}>
-            Elisha Irabor
-          </button>
-          <button type="button" className={`btn ${who === "tunde" ? "btn-primary" : "btn-secondary"}`} onClick={() => setWho("tunde")}>
-            Example outside instructor
-          </button>
-        </div>
         <section className="grid gap-3 sm:grid-cols-3">
           <article className="card">
             <h2 className="text-base">Gross</h2>
@@ -604,29 +467,27 @@ export function Earnings() {
           </article>
           <article className="card">
             <h2 className="text-base">Instructor {SPLIT.instructorPercent}%</h2>
-            <p className="font-display text-3xl">{naira(Math.round(gross * 0.7))}</p>
+            <p className="font-display text-3xl">{naira(instructorShare)}</p>
           </article>
           <article className="card">
             <h2 className="text-base">SkillKonnect {SPLIT.platformPercent}%</h2>
-            <p className="font-display text-3xl">{naira(gross - Math.round(gross * 0.7))}</p>
+            <p className="font-display text-3xl">{naira(platformShare)}</p>
           </article>
         </section>
-        {who === "elisha" ? <p>Elisha’s sample courses are free, so there is no purchase to split until a paid Leenkonnect course exists.</p> : <p>Tunde’s row is a sample sale of the example spreadsheets course.</p>}
+        {sales.length === 0 ? <p>No course payments yet. Free enrolments pay nothing.</p> : null}
         <ul className="stack">
           {sales.map((item) => (
             <li key={item.id} className="card">
               <p className="font-semibold">{item.description}</p>
               <p>
-                Gross {naira(item.amountNaira)} · instructor {naira(Math.round(item.amountNaira * 0.7))} · platform {naira(item.amountNaira - Math.round(item.amountNaira * 0.7))}
+                Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · platform {naira(item.platformShare)} · {item.status}
               </p>
-              <p className="hint">{item.reference} · sample</p>
+              <p className="hint">
+                {item.reference} · {item.mode === "simulated" ? "Simulated. No money moved." : "Paystack"}
+              </p>
             </li>
           ))}
         </ul>
-        <article className="card">
-          <h2>Worked example</h2>
-          <p>A {naira(1500)} purchase pays the instructor {naira(1050)} and SkillKonnect {naira(450)}. Free enrolments pay nothing.</p>
-        </article>
       </div>
     </Workspace>
   );

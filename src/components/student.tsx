@@ -3,16 +3,7 @@
 import { CertificateSheet } from "@/components/certificate";
 import { Progress } from "@/components/bits";
 import { Workspace } from "@/components/shell";
-import {
-  assignments,
-  certificates,
-  courses,
-  getCourse,
-  portfolio,
-  portfolioSlug,
-  quizzes,
-  refunds,
-} from "@/data/mock-data";
+import { refunds } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { formatDate, formatWhen, naira } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
@@ -44,46 +35,55 @@ function accessPhrase(enrolment: { access: string; cohortId?: string }) {
 
 export function Dashboard() {
   const demo = useDemo();
-  const mine = demo.enrolments.filter((item) => item.studentId === "ada" && item.status !== "refunded");
-  const suspended = demo.users.find((user) => user.id === "ada")?.status === "suspended";
-  const pending = assignments.filter((item) => {
+  if (!demo.signedIn) {
+    return (
+      <Workspace title="Your learning" lede="Log in to see your courses, progress and certificates.">
+        <Link className="btn btn-primary" href="/login">
+          Log in
+        </Link>
+      </Workspace>
+    );
+  }
+  const mine = demo.enrolments.filter((item) => item.studentId === demo.viewerId && item.status !== "refunded");
+  const suspended = demo.accountStatus === "suspended";
+  const pending = demo.assignments.filter((item) => {
     const enrolled = mine.some((row) => row.courseSlug === item.courseSlug);
     if (!enrolled) return false;
-    const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === "ada");
-    return !submission || submission.status === "not_started" || submission.status === "revision_requested";
+    const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId);
+    return !submission || submission.status === "revision_requested";
   });
-  const cohort = demo.cohorts.find((item) => item.id === "its-dec-2026");
-  const nextSession = cohort?.sessions.find((session) => session.date > "2026-12-15");
   const grades = [
     ...Object.values(demo.quizzes).map((attempt) => {
-      const quiz = quizzes.find((item) => item.id === attempt.quizId);
+      const quiz = demo.quizList.find((item) => item.id === attempt.quizId);
       return { id: attempt.quizId, label: quiz?.title ?? "Quiz", detail: `${attempt.scorePercent}% · ${attempt.passed ? "Pass" : "Fail"}`, href: `/learn/${quiz?.courseSlug}/quiz/${attempt.quizId}` };
     }),
     ...demo.submissions
-      .filter((item) => item.studentId === "ada" && item.status === "graded")
+      .filter((item) => item.studentId === demo.viewerId && item.status === "graded")
       .map((item) => {
-        const assignment = assignments.find((row) => row.id === item.assignmentId);
+        const assignment = demo.assignments.find((row) => row.id === item.assignmentId);
         const grade = item.attempts.at(-1)?.grade;
-        return { id: item.id, label: assignment?.title ?? "Assignment", detail: grade ? `${grade} · Graded` : "Graded", href: `/learn/${assignment?.courseSlug}/assignment/${item.assignmentId}` };
+        return { id: item.id, label: assignment?.title ?? "Assignment", detail: grade != null ? `${grade} · Graded` : "Graded", href: `/learn/${assignment?.courseSlug}/assignment/${item.assignmentId}` };
       }),
   ];
 
   return (
-    <Workspace title={`Hello, ${demo.profile.name.split(" ")[0]}`} lede="Your sample learning home. Figures follow the sample enrolments, plus anything you change in this browser.">
-      {suspended ? <p className="notice notice-bad mb-4">This sample account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
-      {!demo.signedIn ? <p className="notice mb-4">You are signed out. The dashboard still shows the sample learner so the screens can be reviewed.</p> : null}
+    <Workspace title={`Hello, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Your courses, what is due, and the work you have had marked.">
+      {demo.viewer.gate === "pending" ? <p className="notice mb-4">A parent or guardian still needs to confirm this account. You can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If they do not confirm within 14 days, the account is deleted.</p> : null}
+      {demo.viewer.gate === "revoked" ? <p className="notice notice-bad mb-4">Guardian consent was revoked. Enrolment, payment and coursework stay closed until an administrator records consent again.</p> : null}
+      {suspended ? <p className="notice notice-bad mb-4">This account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
+      {!demo.verified ? <p className="notice mb-4">Confirm your email before you enrol. The link is in your inbox, or it was shown once on the check-email page.</p> : null}
       <div className="stack">
         <section className="stack">
           <h2 className="text-2xl">Continue learning</h2>
           {mine.map((enrolment) => {
-            const course = getCourse(enrolment.courseSlug);
-            const next = nextLesson(enrolment.courseSlug, demo.completed);
+            const course = demo.getCourse(enrolment.courseSlug);
+            const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
             if (!course) return null;
             return (
               <article key={enrolment.id} className="card stack">
                 <div className="flex flex-wrap gap-2">{accessBadges(enrolment, course.priceNaira)}</div>
                 <h3 className="text-xl">{course.title}</h3>
-                <Progress value={progressPercent(enrolment.courseSlug, demo.completed)} />
+                <Progress value={progressPercent(enrolment.courseSlug, demo.completed, demo.curricula)} />
                 {next ? (
                   <Link className="btn btn-primary" href={`/learn/${course.slug}/${next.lesson.id}`}>
                     Continue: {next.lesson.title}
@@ -105,25 +105,14 @@ export function Dashboard() {
               {pending.map((item) => (
                 <li key={item.id}>
                   <Link href={`/learn/${item.courseSlug}/assignment/${item.id}`}>{item.title}</Link>
-                  <span className="block text-sm text-muted">Due {formatWhen(item.due)}</span>
+                  <span className="block text-sm text-muted">{item.due ? `Due ${formatWhen(item.due)}` : "Due after you enrol"}</span>
                 </li>
               ))}
             </ul>
           </article>
           <article className="card stack">
-            <h2>Upcoming live class</h2>
-            <p className="badge badge-outline w-fit">Cohort mode · phase 2</p>
-            {nextSession ? (
-              <>
-                <p className="font-semibold">{nextSession.title}</p>
-                <p>
-                  {formatWhen(nextSession.date)} · {nextSession.start}–{nextSession.end} WAT
-                </p>
-                <Link href="/learn/it-support-helpdesk/cohort">Open the timetable</Link>
-              </>
-            ) : (
-              <p>No upcoming session in the sample cohort.</p>
-            )}
+            <h2>Cohorts</h2>
+            <p>Cohort courses are not open yet. Your courses are self-paced.</p>
           </article>
           <article className="card stack">
             <h2>Recent grades and feedback</h2>
@@ -137,20 +126,14 @@ export function Dashboard() {
             </ul>
           </article>
           <article className="card stack">
-            <h2>Announcements</h2>
-            {cohort?.announcements.map((item) => (
-              <div key={item.id}>
-                <p className="font-semibold">{item.title}</p>
-                <p>{item.body}</p>
-              </div>
-            ))}
+            <h2>Lab guides</h2>
             <p className="hint">Lab guides are plain text files, so they stay small to download.</p>
           </article>
         </section>
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2>Certificates</h2>
-            <p className="hint">{certificates.length} sample certificate on this account.</p>
+            <p className="hint">{demo.certificates.length} on this account.</p>
           </div>
           <Link className="btn btn-secondary" href="/student/certificates">
             View certificates
@@ -164,13 +147,13 @@ export function Dashboard() {
 export function Certificates() {
   const demo = useDemo();
   return (
-    <Workspace title="Certificates" lede="A certificate appears after the course rules are met. This sample already has one, so the verification page and LinkedIn link can be reviewed.">
+    <Workspace title="Certificates" lede="A certificate appears after every lesson is complete, every quiz is passed at 70%, and every assignment is graded at 70% or more after any late penalty.">
       <ul className="stack">
-        {certificates
-          .filter((item) => item.studentId === "ada")
+        {demo.certificates
+          .filter((item) => item.studentId === demo.viewerId)
           .map((item) => (
             <li key={item.id} className="card stack">
-              <h2>{getCourse(item.courseSlug)?.title}</h2>
+              <h2>{demo.getCourse(item.courseSlug)?.title ?? item.courseSlug}</h2>
               <p>ID {item.id}</p>
               <p className="hint">Issued {formatDate(item.issuedOn)}</p>
               <div className="flex flex-wrap gap-2">
@@ -180,7 +163,7 @@ export function Certificates() {
                 <Link className="btn btn-secondary" href={`/verify/${item.id}`}>
                   Public check
                 </Link>
-                <Link className="btn btn-secondary" href={`/portfolio/${portfolioSlug}`}>
+                <Link className="btn btn-secondary" href={`/portfolio/${demo.profile.slug}`}>
                   Portfolio
                 </Link>
               </div>
@@ -194,7 +177,7 @@ export function Certificates() {
 
 export function CertificatePage({ id }: { id: string }) {
   const demo = useDemo();
-  const certificate = certificates.find((item) => item.id === id && item.studentId === "ada");
+  const certificate = demo.certificates.find((item) => item.id === id && item.studentId === demo.viewerId);
   const [copied, setCopied] = useState(false);
   if (!certificate) {
     return (
@@ -203,15 +186,16 @@ export function CertificatePage({ id }: { id: string }) {
       </Workspace>
     );
   }
-  const course = getCourse(certificate.courseSlug);
+  const courseTitle = demo.getCourse(certificate.courseSlug)?.title ?? certificate.courseSlug;
+  const issued = new Date(certificate.issuedOn);
   const linkedIn = () => {
     const origin = window.location.origin;
     const params = new URLSearchParams({
       startTask: "CERTIFICATION_NAME",
-      name: course?.title ?? "SkillKonnect course",
+      name: courseTitle,
       organizationName: "SkillKonnect",
-      issueYear: "2026",
-      issueMonth: "12",
+      issueYear: String(issued.getFullYear()),
+      issueMonth: String(issued.getMonth() + 1),
       certId: certificate.id,
       certUrl: `${origin}/verify/${certificate.id}`,
     });
@@ -219,10 +203,25 @@ export function CertificatePage({ id }: { id: string }) {
   };
   return (
     <Workspace title="Certificate">
-      <CertificateSheet id={certificate.id} student={demo.profile.name} courseSlug={certificate.courseSlug} issuedOn={certificate.issuedOn} />
+      <CertificateSheet
+        id={certificate.id}
+        student={certificate.studentName || demo.profile.name}
+        courseTitle={courseTitle}
+        issuedOn={certificate.issuedOn}
+        skillsLine={certificate.skillsLine}
+        studyHours={certificate.studyHours}
+        moduleCount={certificate.moduleCount}
+        status={certificate.revoked ? "revoked" : "valid"}
+      />
       <div className="no-print mt-4 flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
-          Print or save as PDF
+        <a className="btn btn-primary" href={`/api/certificates/${certificate.id}?format=pdf`}>
+          Download PDF
+        </a>
+        <a className="btn btn-secondary" href={`/api/certificates/${certificate.id}?format=png`}>
+          Download PNG
+        </a>
+        <button type="button" className="btn btn-secondary" onClick={() => void demo.setCertificateListed(certificate.id, !certificate.listed)}>
+          {certificate.listed ? "Hide public verification" : "List this certificate again"}
         </button>
         <button type="button" className="btn btn-secondary" onClick={linkedIn}>
           Add to LinkedIn
@@ -249,11 +248,11 @@ export function CertificatePage({ id }: { id: string }) {
 
 export function Payments() {
   const demo = useDemo();
-  const rows = demo.transactions.filter((item) => item.studentId === "ada");
-  const sub = demo.subscriptions.find((item) => item.studentId === "ada");
-  const enrolments = demo.enrolments.filter((item) => item.studentId === "ada");
+  const rows = demo.transactions.filter((item) => item.studentId === demo.viewerId);
+  const sub = demo.subscriptions.find((item) => item.studentId === demo.viewerId && item.status !== "expired");
+  const enrolments = demo.enrolments.filter((item) => item.studentId === demo.viewerId);
   return (
-    <Workspace title="Payments and enrolments" lede="Sample history for Ada Okafor. A failed payment did not create an enrolment.">
+    <Workspace title="Payments and enrolments" lede="Purchases, subscription periods and free enrolments on this account.">
       <div className="stack">
         <section className="card stack">
           <h2>Subscription</h2>
@@ -273,9 +272,9 @@ export function Payments() {
             </>
           ) : (
             <>
-              <p>No subscription on this sample account. Free courses do not need one.</p>
+              <p>No subscription on this account. Free courses do not need one.</p>
               <Link className="btn btn-secondary" href="/pricing">
-                View example plans
+                View plans
               </Link>
             </>
           )}
@@ -284,7 +283,7 @@ export function Payments() {
           <h2 className="text-2xl">Enrolments</h2>
           {enrolments.map((item) => (
             <article key={item.id} className="card">
-              <h3>{getCourse(item.courseSlug)?.title}</h3>
+              <h3>{demo.getCourse(item.courseSlug)?.title}</h3>
               <p className="hint">
                 {accessPhrase(item)} · {item.status} · started {formatDate(item.startedOn)}
               </p>
@@ -299,7 +298,7 @@ export function Payments() {
               <p>
                 {item.amountNaira === 0 ? "Free" : naira(item.amountNaira)} · {item.status} · {item.reference}
               </p>
-              <p className="hint">{formatDate(item.date)} · sample reference, not a Paystack receipt</p>
+              <p className="hint">{formatDate(item.date)} · {item.mode === "simulated" ? "Simulated payment. No money moved." : "Paystack"}</p>
             </article>
           ))}
         </section>
@@ -312,86 +311,106 @@ export function Payments() {
 export function Profile() {
   const demo = useDemo();
   const [profile, setProfile] = useState(demo.profile);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [nextPassword, setNextPassword] = useState("");
   return (
-    <Workspace title="Profile" lede="This edits the sample learner in your browser. The email is also the watermark on lesson video.">
+    <Workspace title="Profile" lede="Your name is shown on certificates. Your email is the watermark on lesson video.">
       <form
         className="card stack max-w-xl"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
-          demo.updateProfile(profile);
-          setSaved(true);
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, subaccount: profile.subaccount, portfolioPublic: profile.portfolioPublic });
+          setSaved(result.ok ? "Profile saved." : result.error);
         }}
       >
         <label className="field">
           <span>Full name</span>
           <input value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} required />
         </label>
-        <label className="field">
-          <span>Email</span>
-          <input type="email" value={profile.email} onChange={(event) => setProfile({ ...profile, email: event.target.value })} required />
-        </label>
-        <label className="field">
-          <span>Phone</span>
-          <input value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} />
-        </label>
+        <p className="hint">Email {profile.email}. It is also the video watermark. Change it by contacting support.</p>
         <label className="field">
           <span>City</span>
-          <input value={profile.city} onChange={(event) => setProfile({ ...profile, city: event.target.value })} />
+          <input value={profile.location} onChange={(event) => setProfile({ ...profile, location: event.target.value })} />
         </label>
         <label className="field">
-          <span>What do you want to be able to do?</span>
-          <textarea value={profile.goal} onChange={(event) => setProfile({ ...profile, goal: event.target.value })} />
+          <span>Short bio</span>
+          <textarea value={profile.bio} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} />
         </label>
-        <label className="flex min-h-11 items-center gap-3">
-          <input type="checkbox" className="h-5 w-5" checked={profile.assignmentReminders} onChange={(event) => setProfile({ ...profile, assignmentReminders: event.target.checked })} />
-          Assignment reminders
+        <label className="flex min-h-11 items-start gap-3">
+          <input className="mt-1 h-5 w-5" type="checkbox" checked={profile.portfolioPublic} onChange={(event) => setProfile({ ...profile, portfolioPublic: event.target.checked })} />
+          <span>Show my portfolio page. It stays off until you turn it on.</span>
         </label>
-        <label className="flex min-h-11 items-center gap-3">
-          <input type="checkbox" className="h-5 w-5" checked={profile.productUpdates} onChange={(event) => setProfile({ ...profile, productUpdates: event.target.checked })} />
-          Product updates
+        <label className="field">
+          <span>Paystack subaccount code</span>
+          <input value={profile.subaccount} onChange={(event) => setProfile({ ...profile, subaccount: event.target.value })} placeholder="ACCT_..." />
+          <span className="hint">Instructors only. Create the subaccount in Paystack with a 30% charge so SkillKonnect keeps 30%.</span>
         </label>
         <button className="btn btn-primary" type="submit">
           Save profile
         </button>
-        {saved ? <p role="status">Saved in this browser.</p> : null}
       </form>
+      <form
+        className="card stack mt-4 max-w-xl"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const result = await demo.changePassword(currentPassword, nextPassword);
+          setSaved(result.ok ? "Password changed." : result.error);
+          if (result.ok) {
+            setCurrentPassword("");
+            setNextPassword("");
+          }
+        }}
+      >
+        <h2>Password</h2>
+        <label className="field">
+          <span>Current password</span>
+          <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" required />
+        </label>
+        <label className="field">
+          <span>New password</span>
+          <input type="password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} autoComplete="new-password" required minLength={8} />
+        </label>
+        <button className="btn btn-secondary" type="submit">
+          Change password
+        </button>
+      </form>
+      {saved ? <p role="status">{saved}</p> : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <Link className="btn btn-secondary" href="/help">
           Contact support
         </Link>
-        <button type="button" className="btn btn-secondary" onClick={() => demo.signOut()}>
+        <button type="button" className="btn btn-secondary" onClick={() => void demo.signOut()}>
           Log out
         </button>
       </div>
-      <p className="hint mt-4">Password changes are not stored. The real app would email a reset link.</p>
     </Workspace>
   );
 }
 
-export function PortfolioView({ slug }: { slug: string }) {
-  const items = portfolio.filter((item) => item.slug === slug);
-  if (!items.length) {
+export function PortfolioView({ person }: { person: { name: string; bio: string; items: { title: string; course: string; grade: number; feedback: string }[] } | null }) {
+  if (!person) {
     return (
       <div className="wrap py-10">
         <h1 className="text-3xl">Portfolio not found</h1>
-        <p className="mt-2">Sample portfolios use the learner’s public slug, for example ada-okafor.</p>
+        <p className="mt-2">That public address does not match an account.</p>
       </div>
     );
   }
   return (
     <div className="wrap py-8 stack">
-      <p className="text-sm font-semibold">Public portfolio · sample work</p>
-      <h1 className="text-3xl">Ada Okafor</h1>
-      <p className="lede">Graded practical work from SkillKonnect. This page is shareable. It is not a job claim.</p>
+      <p className="text-sm font-semibold">Public portfolio</p>
+      <h1 className="text-3xl">{person.name}</h1>
+      {person.bio ? <p className="lede">{person.bio}</p> : null}
+      <p>Graded practical work. This page does not show an email address.</p>
+      {person.items.length === 0 ? <p>No graded work yet.</p> : null}
       <ul className="stack">
-        {items.map((item) => (
-          <li key={item.id} className="card stack">
-            <p className="text-sm font-semibold">{courses.find((course) => course.slug === item.courseSlug)?.title}</p>
+        {person.items.map((item) => (
+          <li key={`${item.course}-${item.title}`} className="card stack">
+            <p className="text-sm font-semibold">{item.course}</p>
             <h2>{item.title}</h2>
-            <p>{item.summary}</p>
-            <p className="font-semibold">Grade {item.grade}</p>
-            <p>Instructor feedback: {item.feedback}</p>
+            <p className="font-semibold">Recorded grade {item.grade}</p>
+            {item.feedback ? <p>Feedback: {item.feedback}</p> : null}
           </li>
         ))}
       </ul>

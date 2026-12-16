@@ -1,11 +1,16 @@
+"use client";
+
 import { Logo } from "@/components/logo";
-import { brand, courses } from "@/data/mock-data";
+import { brand } from "@/lib/copy";
+import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
 
-const published = courses.filter((course) => course.status === "published");
-
 export default function HomePage() {
+  const demo = useDemo();
+  const published = demo.courses.filter((course) => course.status === "published");
+  const whatsapp = demo.settings.whatsapp || brand.whatsappUrl;
+  const showCommunity = !demo.viewer.under18;
   return (
     <>
       <section className="hero">
@@ -33,7 +38,7 @@ export default function HomePage() {
                 Create a free account
               </Link>
             </div>
-            <p className="mt-4 max-w-xl text-sm text-white">Many courses are free. Any naira price elsewhere on this prototype is an example, not a published fee.</p>
+            <p className="mt-4 max-w-xl text-sm text-white">IT Support and Cybersecurity Fundamentals are free. Other prices are set by an administrator.</p>
           </div>
           <div className="grid gap-3">
             {[
@@ -52,7 +57,7 @@ export default function HomePage() {
 
       <section className="wrap py-12">
         <h2 className="text-3xl">Courses you can open today</h2>
-        <p className="lede mt-2">Self-paced study is the first release. Cohort places are marked as phase 2.</p>
+        <p className="lede mt-2">Self-paced study is open. Cohort courses are not open yet.</p>
         <div className="grid-cards cols-3 mt-6">
           {published.map((course) => (
             <article key={course.slug} className="card flex flex-col gap-3">
@@ -61,9 +66,8 @@ export default function HomePage() {
                 <span className="text-sm font-semibold">{course.category}</span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)} example</span>}
-                {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
-                {course.formats.includes("cohort") ? <span className="badge badge-outline">Cohort · phase 2</span> : null}
+                {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
+                <span className="badge badge-muted">Self-paced</span>
               </div>
               <h3 className="text-xl">{course.title}</h3>
               <p className="text-muted">{course.summary}</p>
@@ -88,7 +92,7 @@ export default function HomePage() {
               <li>People changing career, and young professionals who want practical skills.</li>
               <li>Instructors who want to teach, after their application is approved.</li>
             </ul>
-            <p className="hint mt-4">Companies training staff are a later step. They are not part of this prototype.</p>
+            <p className="hint mt-4">Companies training staff are a later step.</p>
           </div>
           <div>
             <h2 className="text-3xl">How a lesson is taught</h2>
@@ -119,28 +123,30 @@ export default function HomePage() {
             <h3>Subscribe</h3>
             <p className="mt-2">Monthly or annual. Covers Leenkonnect’s own eligible courses only, not outside instructors. Cancel any time.</p>
             <Link className="mt-3 inline-flex min-h-11 items-center font-semibold" href="/pricing">
-              See example prices
+              See prices
             </Link>
           </article>
         </div>
       </section>
 
-      <section className="bg-navy py-12 text-white on-dark">
-        <div className="wrap grid gap-6 md:grid-cols-[1.2fr_0.8fr] md:items-center">
-          <div>
-            <h2 className="text-3xl text-white">The community is on WhatsApp</h2>
-            <p className="mt-3 text-lg text-white">Course discussions stay inside each course. The wider community is not another feed in the app.</p>
-            <p className="mt-2 text-sm text-white">{brand.whatsappNote}</p>
+      {showCommunity ? (
+        <section className="bg-navy py-12 text-white on-dark">
+          <div className="wrap grid gap-6 md:grid-cols-[1.2fr_0.8fr] md:items-center">
+            <div>
+              <h2 className="text-3xl text-white">The community is on WhatsApp</h2>
+              <p className="mt-3 text-lg text-white">Course discussions stay inside each course. The wider community is not another feed in the app.</p>
+              <p className="mt-2 text-sm text-white">{brand.whatsappNote}</p>
+            </div>
+            <a className="btn btn-on-dark" href={whatsapp}>
+              {brand.whatsappLabel}
+            </a>
           </div>
-          <a className="btn btn-on-dark" href={brand.whatsappUrl}>
-            {brand.whatsappLabel}
-          </a>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section className="wrap py-12">
         <h2 className="text-3xl">Learner stories</h2>
-        <p className="lede mt-2">Stories from learners will be published here after real courses finish. This prototype does not use sample testimonials, partner logos or claimed results.</p>
+        <p className="lede mt-2">Stories from learners will be published here after real courses finish. This site does not use invented testimonials, partner logos or claimed results.</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link className="btn btn-primary" href="/catalogue">
             Browse the catalogue

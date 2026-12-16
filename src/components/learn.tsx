@@ -1,56 +1,57 @@
 "use client";
 
 import { BulletList, CohortBanner, Locked, Progress } from "@/components/bits";
-import {
-  assignments,
-  curricula,
-  findLesson,
-  getAssignment,
-  getCourse,
-  getQuiz,
-  lateRule,
-  refunds,
-  studentNames,
-  videoNote,
-} from "@/data/mock-data";
-import { actorId, useDemo } from "@/lib/demo-store";
+import { useDemo } from "@/lib/demo-store";
+import { lateRule, refunds, videoNote } from "@/lib/copy";
 import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } from "@/lib/format";
 import { canAccessLesson, nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-function useAccess(slug: string) {
+function useAccess(slug: string, preview = false) {
   const demo = useDemo();
-  const suspended = demo.users.find((user) => user.id === "ada")?.status === "suspended";
   return canAccessLesson({
     role: demo.role,
     signedIn: demo.signedIn,
     slug,
+    viewerId: demo.viewerId,
     enrolments: demo.enrolments,
-    suspended: Boolean(suspended),
+    suspended: demo.accountStatus === "suspended",
+    gate: demo.viewer.gate,
+    preview,
   });
 }
 
 function Gate({ slug, reason }: { slug: string; reason?: string }) {
-  const course = getCourse(slug);
+  const course = useDemo().getCourse(slug);
   if (reason === "suspended") {
     return (
       <Locked
-        title="This sample account is suspended"
-        body="A suspended account cannot open lessons. An administrator can set Ada Okafor back to active on the users screen."
+        title="This account is suspended"
+        body="A suspended account cannot open lessons. An administrator can set it back to active."
         href="/admin/users"
         action="Open users"
       />
     );
   }
   if (reason === "signed-out") {
-    return <Locked title="Sign in to study" body="Sign-in is simulated. It does not create an account." href="/login" action="Log in" />;
+    return <Locked title="Sign in to study" body="Create an account or log in, then confirm your email." href="/login" action="Log in" />;
+  }
+  if (reason === "guardian") {
+    return (
+      <Locked
+        title="Waiting for a guardian"
+        body="Until a parent or guardian confirms this account, you can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed. Only the guardian can pay."
+        href={`/courses/${slug}`}
+        action="Back to the course"
+      />
+    );
   }
   const paid = (course?.priceNaira ?? 0) > 0;
   return (
     <Locked
       title={paid ? "Buy this course to open the lessons" : "Enrol to open the lessons"}
-      body={paid ? `Lifetime access after a successful payment. Example price ${naira(course?.priceNaira ?? 0)}. ${refunds.selfPaced}` : "This course is free. Enrolment does not take a payment."}
+      body={paid ? `Lifetime access after a successful payment. The price is ${naira(course?.priceNaira ?? 0)}. ${refunds.selfPaced}` : "This course is free. Enrolment does not take a payment."}
       href={paid ? `/checkout?kind=course&slug=${slug}` : `/courses/${slug}`}
       action={paid ? "Go to checkout" : "Back to the course"}
     />
@@ -59,8 +60,7 @@ function Gate({ slug, reason }: { slug: string; reason?: string }) {
 
 function Outline({ slug }: { slug: string }) {
   const demo = useDemo();
-  const modules = curricula[slug] ?? [];
-  const extras = demo.extras.filter((item) => item.courseSlug === slug);
+  const modules = demo.curricula[slug] ?? [];
   return (
     <nav aria-label="Lessons" className="stack">
       {modules.map((mod) => (
@@ -80,15 +80,6 @@ function Outline({ slug }: { slug: string }) {
                 </li>
               );
             })}
-            {extras
-              .filter((item) => item.moduleId === mod.id)
-              .map((item) => (
-                <li key={item.id}>
-                  <Link className="flex min-h-11 items-center py-1" href={`/learn/${slug}/${item.id}`}>
-                    {item.title} <span className="ml-2 text-sm text-muted">New</span>
-                  </Link>
-                </li>
-              ))}
           </ul>
         </details>
       ))}
@@ -98,13 +89,12 @@ function Outline({ slug }: { slug: string }) {
 
 export function CourseHome({ slug }: { slug: string }) {
   const demo = useDemo();
-  const course = getCourse(slug);
+  const course = demo.getCourse(slug);
   const access = useAccess(slug);
   if (!course) return <Missing />;
-  const progress = progressPercent(slug, demo.completed);
-  const next = nextLesson(slug, demo.completed);
-  const mine = assignments.filter((item) => item.courseSlug === slug);
-  const cohort = demo.enrolments.find((item) => item.studentId === "ada" && item.courseSlug === slug)?.cohortId;
+  const progress = progressPercent(slug, demo.completed, demo.curricula);
+  const next = nextLesson(slug, demo.completed, demo.curricula);
+  const mine = demo.assignments.filter((item) => item.courseSlug === slug);
 
   return (
     <div className="wrap py-6 stack">
@@ -120,28 +110,26 @@ export function CourseHome({ slug }: { slug: string }) {
           Continue: {next.lesson.title}
         </Link>
       ) : (
-        <p className="notice">Every lesson in the sample outline is marked complete.</p>
+        <p className="notice">Every lesson is marked complete.</p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Link className="card" href={`/learn/${slug}/discussion`}>
           <h2>Course discussion</h2>
           <p className="hint mt-1">Questions and replies for people on this course.</p>
         </Link>
-        {cohort ? (
-          <Link className="card" href={`/learn/${slug}/cohort`}>
-            <h2>Cohort timetable</h2>
-            <p className="hint mt-1">Phase 2. Live session, attendance and announcements.</p>
-          </Link>
-        ) : null}
+        <Link className="card" href={`/learn/${slug}/cohort`}>
+          <h2>Cohort timetable</h2>
+          <p className="hint mt-1">Cohort courses are not open yet.</p>
+        </Link>
       </div>
       <section className="stack">
         <h2 className="text-2xl">Assignments</h2>
         {mine.map((item) => {
-          const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === "ada");
+          const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId);
           return (
             <Link key={item.id} className="card" href={`/learn/${slug}/assignment/${item.id}`}>
               <span className="font-semibold">{item.title}</span>
-              <span className="mt-1 block text-sm text-muted">Due {formatWhen(item.due)} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
+              <span className="mt-1 block text-sm text-muted">{item.due ? `Due ${formatWhen(item.due)}` : `Due ${item.dueDays ?? "a set number of"} days after you enrol`} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
             </Link>
           );
         })}
@@ -153,21 +141,14 @@ export function CourseHome({ slug }: { slug: string }) {
 
 export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
   const demo = useDemo();
-  const access = useAccess(slug);
-  const course = getCourse(slug);
-  const found = findLesson(slug, lessonId);
-  const extra = demo.extras.find((item) => item.id === lessonId && item.courseSlug === slug);
-  const [quality, setQuality] = useState<"480p" | "720p">("480p");
-  const [playing, setPlaying] = useState(false);
-  const ids = useMemo(() => {
-    const base = (curricula[slug] ?? []).flatMap((mod) => mod.lessons.map((lesson) => lesson.id));
-    const more = demo.extras.filter((item) => item.courseSlug === slug).map((item) => item.id);
-    return [...base, ...more];
-  }, [demo.extras, slug]);
+  const course = demo.getCourse(slug);
+  const found = demo.findLesson(slug, lessonId);
+  const access = useAccess(slug, Boolean(found?.lesson.preview));
+  const ids = useMemo(() => (demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons.map((lesson) => lesson.id)), [demo.curricula, slug]);
   const index = ids.indexOf(lessonId);
 
   if (!course) return <Missing />;
-  if (!found && !extra) {
+  if (!found) {
     return (
       <div className="wrap py-8">
         <h1 className="text-3xl">Lesson not found</h1>
@@ -180,7 +161,7 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
   if (!access.ok) {
     return (
       <div className="wrap py-6 stack">
-        <h1 className="text-3xl">{found?.lesson.title ?? extra?.title}</h1>
+        <h1 className="text-3xl">{found?.lesson.title}</h1>
         <Gate slug={slug} reason={access.reason} />
       </div>
     );
@@ -199,48 +180,10 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
       </p>
       <div className="learn-layout mt-4">
         <article className="stack min-w-0">
-          <h1 className="text-3xl">{lesson?.title ?? extra?.title}</h1>
-          {lesson ? <p className="lede">{lesson.objective}</p> : <p>This lesson was added in the course builder. It is stored only in this browser.</p>}
+          <h1 className="text-3xl">{lesson?.title}</h1>
+          {lesson ? <p className="lede">{lesson.objective}</p> : null}
           {demo.role !== "student" ? <p className="notice">Staff preview.</p> : null}
-          {lesson?.videoMinutes ? (
-            <section className="stack" aria-label="Video placeholder">
-              <div className={`player ${playing ? "is-playing" : ""}`}>
-                <p className="watermark watermark-a" aria-hidden="true">
-                  {demo.profile.email}
-                </p>
-                <p className="watermark watermark-b" aria-hidden="true">
-                  {demo.profile.email}
-                </p>
-                <div className="player-ui">
-                  <p className="max-w-[16rem] text-sm text-white">Video placeholder · {lesson.videoMinutes} min · no file is loaded</p>
-                  <div>
-                    <div className="mb-2 h-1.5 rounded-full bg-white/30">
-                      <div className="playhead rounded-full" />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" className="btn btn-on-dark px-3" aria-pressed={playing} onClick={() => setPlaying((value) => !value)}>
-                        {playing ? "Pause" : "Play"}
-                      </button>
-                      <label className="flex items-center gap-2 text-sm text-white">
-                        Quality
-                        <select
-                          className="h-11 w-auto bg-white text-navy"
-                          value={quality}
-                          onChange={(event) => setQuality(event.target.value as "480p" | "720p")}
-                        >
-                          <option value="480p">480p</option>
-                          <option value="720p">720p</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <p className="hint" role="status">
-                Playback quality is {quality}. {videoNote}
-              </p>
-            </section>
-          ) : null}
+          {lesson ? <LessonVideo lessonId={lesson.id} email={demo.profile.email} hasVideo={lesson.hasVideo} minutes={lesson.videoMinutes} /> : null}
           {lesson?.paragraphs.map((paragraph) => (
             <p key={paragraph} className="prose-measure">
               {paragraph}
@@ -307,12 +250,13 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
 export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
   const demo = useDemo();
   const access = useAccess(slug);
-  const quiz = getQuiz(quizId);
-  const extras = demo.extraQuestions.filter((question) => question.quizId === quizId);
-  const questions = [...(quiz?.questions ?? []), ...extras];
+  const quiz = demo.getQuiz(quizId);
+  const questions = quiz?.questions ?? [];
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [ignoreUntil, setIgnoreUntil] = useState<string | null>(null);
   const saved = demo.quizzes[quizId];
+  const showSaved = saved && saved.at !== ignoreUntil;
 
   if (!quiz) return <Missing label="Quiz not found" />;
   if (!access.ok) {
@@ -323,13 +267,33 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
     );
   }
 
-  if (saved) {
+  if (saved?.lockedUntil && new Date(saved.lockedUntil).getTime() > Date.now()) { // eslint-disable-line react-hooks/purity -- the lock is a real clock, not a render cache
     return (
       <div className="wrap py-6 stack">
         <p className="text-sm font-semibold">
           <Link href={`/learn/${slug}`}>Back to the course</Link>
         </p>
         <h1 className="text-3xl">{quiz.title}</h1>
+        <div className="notice notice-bad" role="status">
+          <p className="font-display text-2xl font-bold">Quiz locked</p>
+          <p>Three attempts were not enough. Rewatch this module, then the quiz opens again.</p>
+          <LockCountdown until={saved.lockedUntil} />
+        </div>
+        <Link className="btn btn-primary" href={`/learn/${slug}`}>
+          Rewatch the module
+        </Link>
+      </div>
+    );
+  }
+
+  if (showSaved && saved) {
+    return (
+      <div className="wrap py-6 stack">
+        <p className="text-sm font-semibold">
+          <Link href={`/learn/${slug}`}>Back to the course</Link>
+        </p>
+        <h1 className="text-3xl">{quiz.title}</h1>
+        <p className="hint">Highest score {saved.best}% · {saved.remaining} {saved.remaining === 1 ? "attempt" : "attempts"} left in this round. The highest score counts.</p>
         <div className={saved.passed ? "notice" : "notice notice-bad"} role="status">
           <p className="font-display text-2xl font-bold">{saved.passed ? "Pass" : "Fail"}</p>
           <p>
@@ -339,29 +303,34 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
         <ol className="stack">
           {questions.map((question, index) => {
             const picked = saved.answers[question.id];
-            const correct = picked === question.correctId;
+            const correctId = "correctId" in question ? question.correctId : undefined;
+            const correct = Boolean(correctId) && picked === correctId;
             return (
               <li key={question.id} className="card">
                 <p className="font-semibold">
                   {index + 1}. {question.prompt}
                 </p>
                 <p className={correct ? "mt-1" : "error mt-1"}>{correct ? "Correct" : "Not the best answer"}</p>
-                <p className="hint mt-1">{question.explanation}</p>
+                {"explanation" in question && typeof question.explanation === "string" ? <p className="hint mt-1">{question.explanation}</p> : null}
               </li>
             );
           })}
         </ol>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => {
-            setStep(0);
-            setAnswers({});
-            demo.retakeQuiz(quizId);
-          }}
-        >
-          Retake quiz
-        </button>
+        {saved.remaining > 0 ? (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setStep(0);
+              setAnswers({});
+              setIgnoreUntil(saved.at);
+            }}
+          >
+            Retake quiz
+          </button>
+        ) : (
+          <p>Your highest score stands. There are no attempts left in this round.</p>
+        )}
       </div>
     );
   }
@@ -375,6 +344,7 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
         <Link href={`/learn/${slug}`}>Back to the course</Link>
       </p>
       <h1 className="text-3xl">{quiz.title}</h1>
+      <p className="hint">You have {demo.settings.quizAttempts} attempts in a round. The highest score counts. After that many failed attempts the quiz locks for {demo.settings.quizLockHours} hours.</p>
       {quiz.note ? <p className="hint">{quiz.note}</p> : null}
       <p className="font-semibold">
         Question {step + 1} of {questions.length}
@@ -422,11 +392,12 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
 export function AssignmentView({ slug, assignmentId }: { slug: string; assignmentId: string }) {
   const demo = useDemo();
   const access = useAccess(slug);
-  const assignment = getAssignment(assignmentId);
+  const assignment = demo.getAssignment(assignmentId);
   const [text, setText] = useState("");
-  const [fileName, setFileName] = useState("");
+  const [link, setLink] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
-  const submission = demo.submissions.find((item) => item.assignmentId === assignmentId && item.studentId === "ada");
+  const submission = demo.submissions.find((item) => item.assignmentId === assignmentId && item.studentId === demo.viewerId);
 
   if (!assignment) return <Missing label="Assignment not found" />;
   if (!access.ok) {
@@ -439,7 +410,9 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
 
   const late = daysLate(assignment.due);
   const penalty = latePenalty(late);
-  const canResubmit = !submission || submission.status === "revision_requested" || submission.status === "graded" || submission.status === "not_started";
+  const used = submission?.attempts.length ?? 0;
+  const limit = demo.settings.assignmentSubmissions;
+  const canResubmit = used < limit && (!submission || submission.status === "revision_requested" || submission.status === "graded" || submission.status === "not_started");
 
   return (
     <div className="wrap py-6 stack">
@@ -449,7 +422,8 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
       <h1 className="text-3xl">{assignment.title}</h1>
       <p>{assignment.objective}</p>
       <p className="font-semibold">Status: {(submission?.status ?? "not_started").replaceAll("_", " ")}</p>
-      <p>Due {formatWhen(assignment.due)} WAT. Prototype clock: 15 Dec 2026, 12:00.</p>
+      <p>{used} of {limit} submissions used. That is the original submission plus {Math.max(0, limit - 1)} resubmissions.</p>
+      <p>{assignment.due ? `Due ${formatWhen(assignment.due)} WAT.` : "The due date starts when you enrol."}</p>
       <div className={penalty.accepted ? "notice notice-warn" : "notice notice-bad"}>
         <p>{lateRule}</p>
         {late === 0 ? <p>A submission today would be on time.</p> : null}
@@ -476,7 +450,16 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
                   Attempt {index + 1} · {formatDate(attempt.submittedAt)} · {attempt.status.replaceAll("_", " ")}
                 </p>
                 <p>{attempt.text}</p>
-                {attempt.fileName ? <p className="hint">File name recorded: {attempt.fileName}. The file itself is not uploaded.</p> : null}
+                {attempt.fileName ? (
+                  <p className="hint">
+                    File: <a href={`/api/files/${attempt.id}`}>{attempt.fileName}</a>
+                  </p>
+                ) : null}
+                {attempt.linkUrl ? (
+                  <p className="hint">
+                    Link: <a href={attempt.linkUrl}>{attempt.linkUrl}</a>
+                  </p>
+                ) : null}
                 {attempt.daysLate > 0 ? (
                   <p>
                     {attempt.daysLate} {attempt.daysLate === 1 ? "day" : "days"} late · {attempt.penaltyPercent}% penalty
@@ -496,18 +479,20 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
       {canResubmit ? (
         <form
           className="card stack"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            if (!text.trim() && !fileName) {
-              setError("Add a written answer or choose a file. Both are accepted.");
+            if (text.trim().length < 10 && !file && !link.trim()) {
+              setError("Write at least a short answer, or add a file or a link.");
               return;
             }
-            const result = demo.submitAssignment(assignmentId, text.trim(), fileName || undefined);
-            if (result === "closed") setError("The late window has closed, so this was not saved.");
+            const bytes = file ? Array.from(new Uint8Array(await file.arrayBuffer())) : undefined;
+            const result = await demo.submitAssignment(assignmentId, text.trim(), file?.name, bytes, link.trim());
+            if (!result.ok) setError(result.error);
             else {
               setError("");
               setText("");
-              setFileName("");
+              setLink("");
+              setFile(null);
             }
           }}
         >
@@ -518,11 +503,12 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
           </label>
           <label className="field">
             <span>File</span>
-            <input
-              type="file"
-              onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")}
-            />
-            <span className="hint">Only the file name is kept in this prototype.</span>
+            <input type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            <span className="hint">Up to 5 MB. Or paste a link instead.</span>
+          </label>
+          <label className="field">
+            <span>Link</span>
+            <input type="url" value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://" />
           </label>
           {error ? (
             <p className="error" role="alert">
@@ -534,7 +520,7 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
           </button>
         </form>
       ) : (
-        <p className="hint">This attempt is {submission?.status.replaceAll("_", " ")}. You can resubmit after a revision request, or once it is graded.</p>
+        <p className="hint">{used >= limit ? "No resubmissions are left." : `This attempt is ${submission?.status.replaceAll("_", " ")}. You can resubmit after a revision request, or once it is graded.`}</p>
       )}
     </div>
   );
@@ -543,7 +529,7 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
 export function DiscussionView({ slug }: { slug: string }) {
   const demo = useDemo();
   const access = useAccess(slug);
-  const course = getCourse(slug);
+  const course = demo.getCourse(slug);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [reply, setReply] = useState<Record<string, string>>({});
@@ -556,7 +542,6 @@ export function DiscussionView({ slug }: { slug: string }) {
       </div>
     );
   }
-  const author = actorId(demo.role);
   return (
     <div className="wrap py-6 stack">
       <p className="text-sm font-semibold">
@@ -569,7 +554,7 @@ export function DiscussionView({ slug }: { slug: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!title.trim() || !body.trim()) return;
-          demo.addPost(slug, title.trim(), body.trim(), author);
+          demo.addPost(slug, title.trim(), body.trim());
           setTitle("");
           setBody("");
         }}
@@ -591,13 +576,13 @@ export function DiscussionView({ slug }: { slug: string }) {
         <article key={post.id} className="card stack">
           <h2>{post.title}</h2>
           <p className="text-sm text-muted">
-            {studentNames[post.authorId] ?? post.authorId} · {formatDate(post.createdAt)}
+            {demo.names[post.authorId] ?? "Learner"} · {formatDate(post.createdAt)}
           </p>
           <p>{post.body}</p>
           <ul className="stack">
             {post.replies.map((item) => (
               <li key={item.id} className="rounded-[10px] bg-cloud p-3">
-                <p className="text-sm font-semibold">{studentNames[item.authorId] ?? item.authorId}</p>
+                <p className="text-sm font-semibold">{demo.names[item.authorId] ?? "Learner"}</p>
                 <p>{item.body}</p>
               </li>
             ))}
@@ -608,7 +593,7 @@ export function DiscussionView({ slug }: { slug: string }) {
               event.preventDefault();
               const text = reply[post.id]?.trim();
               if (!text) return;
-              demo.addReply(post.id, text, author);
+              demo.addReply(post.id, text);
               setReply((current) => ({ ...current, [post.id]: "" }));
             }}
           >
@@ -627,79 +612,89 @@ export function DiscussionView({ slug }: { slug: string }) {
 }
 
 export function CohortView({ slug }: { slug: string }) {
-  const demo = useDemo();
-  const access = useAccess(slug);
-  const course = getCourse(slug);
-  const enrolment = demo.enrolments.find((item) => item.studentId === "ada" && item.courseSlug === slug && item.status !== "refunded");
-  const cohort = demo.cohorts.find((item) => item.id === enrolment?.cohortId) ?? demo.cohorts.find((item) => item.courseSlug === slug);
-  if (!course || !cohort) return <Missing label="No cohort on this course" />;
-  if (!access.ok) {
-    return (
-      <div className="wrap py-6">
-        <Gate slug={slug} reason={access.reason} />
-      </div>
-    );
-  }
-  const rows = demo.attendance.filter((row) => row.cohortId === cohort.id && row.studentId === "ada");
+  const course = useDemo().getCourse(slug);
   return (
     <div className="wrap py-6 stack">
       <CohortBanner />
-      <h1 className="text-3xl">
-        {course.title} · {cohort.name}
-      </h1>
-      <p>
-        {formatDate(cohort.start)} to {formatDate(cohort.end)}. One active cohort per course. Times are WAT.
-      </p>
-      <section className="card stack">
-        <h2>Live session</h2>
-        <p>The room link is a placeholder. Nothing is scheduled for real, and no video call opens from here.</p>
-        <p className="font-semibold">Next listed session: Thursday 17 Dec 2026, 18:00–20:00 WAT.</p>
-      </section>
-      <section className="stack">
-        <h2 className="text-2xl">Timetable</h2>
-        {cohort.sessions.map((session) => (
-          <article key={session.id} className="card">
-            <h3>
-              Week {session.week} · {session.title}
-            </h3>
-            <p className="hint">
-              {formatWhen(session.date)} · {session.start}–{session.end} WAT
-            </p>
-            <ul className="bullets mt-2">
-              {session.agenda.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </article>
-        ))}
-      </section>
-      <section className="card stack">
-        <h2>Your attendance</h2>
-        {rows.length === 0 ? <p>No attendance row for this seat yet.</p> : null}
-        <ul className="stack">
-          {rows.map((row) => {
-            const session = cohort.sessions.find((item) => item.id === row.sessionId);
-            return (
-              <li key={row.id} className="flex items-center justify-between gap-3">
-                <span>{session?.title}</span>
-                <span className="badge badge-muted">{row.mark.replaceAll("_", " ")}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      <section className="stack">
-        <h2 className="text-2xl">Announcements</h2>
-        {cohort.announcements.map((item) => (
-          <article key={item.id} className="card">
-            <h3>{item.title}</h3>
-            <p className="hint">{formatDate(item.date)}</p>
-            <p className="mt-2">{item.body}</p>
-          </article>
-        ))}
-      </section>
+      <h1 className="text-3xl">{course?.title ?? "Cohort"}</h1>
+      <p>Cohort courses are not open yet. Self-paced lessons, quizzes and assignments are available on this course.</p>
+      <Link className="btn btn-primary" href={course ? `/learn/${slug}` : "/catalogue"}>
+        Back to the course
+      </Link>
     </div>
   );
+}
+
+function LessonVideo({ lessonId, email, hasVideo, minutes }: { lessonId: string; email: string; hasVideo: boolean; minutes?: number }) {
+  const demo = useDemo();
+  const [quality, setQuality] = useState<"480" | "720">("480");
+  const [url, setUrl] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!hasVideo) return;
+    let live = true;
+    demo.playback(lessonId, quality).then((result) => {
+      if (!live) return;
+      if (result.ok && result.url) setUrl(result.url);
+      else setUrl(null);
+      if (!result.ok) setNote(result.error);
+    });
+    return () => {
+      live = false;
+    };
+  }, [demo, hasVideo, lessonId, quality]);
+  if (!hasVideo && !minutes) return null;
+  return (
+    <section className="stack" aria-label="Lesson video">
+      <div className="player">
+        <p className="watermark watermark-a" aria-hidden="true">
+          {email}
+        </p>
+        <p className="watermark watermark-b" aria-hidden="true">
+          {email}
+        </p>
+        {url ? (
+          <video className="h-full w-full" src={url} controls playsInline preload="metadata" />
+        ) : (
+          <div className="player-ui">
+            <p className="max-w-xs text-sm text-white">
+              {hasVideo ? note || "Preparing the video." : "No video file is attached yet. The lesson text is the main material."}
+            </p>
+          </div>
+        )}
+      </div>
+      {hasVideo ? (
+        <label className="field max-w-xs">
+          <span>Quality</span>
+          <select value={quality} onChange={(event) => setQuality(event.target.value as "480" | "720")}>
+            <option value="480">480p</option>
+            <option value="720">720p</option>
+          </select>
+        </label>
+      ) : null}
+      <p className="hint">Playback starts at 480p. {videoNote}</p>
+    </section>
+  );
+}
+
+function LockCountdown({ until }: { until: string }) {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    const tick = () => {
+      const left = new Date(until).getTime() - Date.now();
+      if (left <= 0) {
+        setLabel("The lock has ended. Refresh to try again.");
+        return;
+      }
+      const hours = Math.floor(left / 3600000);
+      const minutes = Math.floor((left % 3600000) / 60000);
+      setLabel(`${hours} hours ${minutes} minutes remaining`);
+    };
+    tick();
+    const timer = window.setInterval(tick, 30000);
+    return () => window.clearInterval(timer);
+  }, [until]);
+  return <p>{label}</p>;
 }
 
 function Missing({ label = "Not found" }: { label?: string }) {

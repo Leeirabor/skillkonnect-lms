@@ -1,31 +1,34 @@
 "use client";
 
 import { PriceNote } from "@/components/bits";
-import { getCourse, plans, refunds, SPLIT } from "@/data/mock-data";
+import { refunds, SPLIT } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { formatDate, naira } from "@/lib/format";
+import { vatOf } from "@/server/rules";
+import { PriceBreakdown } from "@/components/public-forms";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; plan?: string }) {
   const demo = useDemo();
-  const router = useRouter();
-  const course = slug ? getCourse(slug) : undefined;
-  const chosen = plans.find((item) => item.id === plan) ?? plans[0];
+  const course = slug ? demo.getCourse(slug) : undefined;
+  const chosen = demo.plans.find((item) => item.id === plan) ?? demo.plans[0];
   const isSub = kind === "subscription";
-  const amount = isSub ? chosen.priceNaira : course?.priceNaira ?? 0;
-  const title = isSub ? `${chosen.name} subscription` : course?.title ?? "Choose what to pay for";
+  const amount = isSub ? chosen?.priceNaira ?? 0 : course?.priceNaira ?? 0;
+  const title = isSub ? `${chosen?.name ?? "Subscription"} subscription` : course?.title ?? "Choose what to pay for";
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const simulated = demo.paymentsMode !== "paystack";
+  const waiting = demo.viewer.gate === "pending";
 
   if (!isSub && !course) {
     return (
       <div className="wrap py-8 stack">
         <h1 className="text-3xl">Checkout</h1>
-        <p>Pick a paid example course, or a subscription. Free courses enrol without this page.</p>
-        <Link className="btn btn-primary" href="/checkout?kind=course&slug=spreadsheets-for-support">
-          Example course · {naira(1500)}
-        </Link>
-        <Link className="btn btn-secondary" href="/checkout?kind=subscription&plan=monthly">
-          Monthly subscription
+        <p>Choose a paid course from the catalogue, or a subscription. Free courses enrol without this page.</p>
+        <Link className="btn btn-primary" href="/catalogue">
+          Browse courses
         </Link>
         <Link className="btn btn-secondary" href="/pricing">
           Compare plans
@@ -34,31 +37,51 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
     );
   }
 
-  function pay(result: "success" | "fail") {
-    const reference = demo.checkout({
+  async function pay() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    if (waiting) {
+      const asked = await demo.requestGuardianPay(isSub ? "subscription" : "course", course?.slug ?? "", isSub ? (chosen?.id === "annual" ? "annual" : "monthly") : "");
+      setBusy(false);
+      if (!asked.ok) setError(asked.error);
+      else setNotice(asked.url ? `Give this payment link to the guardian: ${asked.url}` : "A payment link has been emailed to the guardian.");
+      return;
+    }
+    const result = await demo.checkout({
       kind: isSub ? "subscription" : "course",
-      result,
       slug: course?.slug,
-      planId: isSub ? chosen.id : undefined,
+      planId: isSub ? (chosen?.id === "annual" ? "annual" : "monthly") : undefined,
     });
-    router.push(result === "success" ? `/checkout/success?ref=${reference}` : `/checkout/failed?ref=${reference}`);
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    window.location.assign(result.url);
   }
 
   return (
     <div className="wrap py-8">
       <h1 className="text-3xl">Checkout</h1>
-      <p className="lede mt-2">No card number is collected and no money moves. Paystack would take the payment in the real app.</p>
+      <p className="lede mt-2">
+        {simulated
+          ? "Simulated payment. No card number is collected and no money moves. A successful simulation records the enrolment so you can keep testing."
+          : "You will continue to Paystack to pay. No card number is collected on this page."}
+      </p>
+      {simulated ? <p className="notice mt-4">Simulated mode. Add a Paystack secret key to take a real test payment.</p> : null}
       <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <section className="card stack">
           <h2>Order summary</h2>
           <p className="font-display text-2xl font-bold">{title}</p>
-          <p className="text-2xl font-semibold">{naira(amount)}</p>
+          <p className="text-2xl font-semibold">{naira(vatOf(amount, demo.settings.vatRate, demo.settings.vatEnabled).total)}</p>
+          <PriceBreakdown net={amount} />
           <PriceNote />
           {isSub ? (
             <ul className="bullets">
               <li>Covers Leenkonnect’s own eligible courses only.</li>
               <li>Does not include outside instructors.</li>
-              <li>Billed {chosen.interval}. Cancel any time to stop the next renewal.</li>
+              <li>Each period is one payment. Cancel any time to stop the next renewal. It does not renew automatically.</li>
               <li>{refunds.subscription}</li>
             </ul>
           ) : (
@@ -73,25 +96,30 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
           )}
           {isSub ? (
             <div className="flex flex-wrap gap-2">
-              <Link className={`btn ${chosen.id === "monthly" ? "btn-primary" : "btn-secondary"}`} href="/checkout?kind=subscription&plan=monthly">
-                Monthly
+              <Link className={`btn ${chosen?.id === "monthly" ? "btn-primary" : "btn-secondary"}`} href="/checkout?kind=subscription&plan=monthly">
+                Monthly · {naira(demo.plans[0]?.priceNaira ?? 0)}
               </Link>
-              <Link className={`btn ${chosen.id === "annual" ? "btn-primary" : "btn-secondary"}`} href="/checkout?kind=subscription&plan=annual">
-                Annual
+              <Link className={`btn ${chosen?.id === "annual" ? "btn-primary" : "btn-secondary"}`} href="/checkout?kind=subscription&plan=annual">
+                Annual · {naira(demo.plans[1]?.priceNaira ?? 0)}
               </Link>
             </div>
           ) : null}
         </section>
         <section className="card stack">
-          <h2>Simulated Paystack</h2>
-          <p>Choose a result to preview. A failed or interrupted payment does not grant access.</p>
-          <button type="button" className="btn btn-primary" onClick={() => pay("success")}>
-            Simulate a successful payment
+          <h2>{simulated ? "Simulated checkout" : "Pay with Paystack"}</h2>
+          {!demo.signedIn ? <p>Log in before you pay.</p> : <p>Paying as {demo.profile.name}.</p>}
+          {notice ? <p className="notice" role="status">{notice}</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn} onClick={() => void pay()}>
+            {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Record a simulated payment" : "Continue to Paystack"}
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => pay("fail")}>
-            Simulate a failed payment
-          </button>
-          <p className="hint">Sample payer: {demo.profile.name}. Sample date: 15 Dec 2026.</p>
+          <Link className="btn btn-secondary" href="/catalogue">
+            Back
+          </Link>
         </section>
       </div>
     </div>
@@ -103,24 +131,29 @@ export function CheckoutResult({ ok, reference }: { ok: boolean; reference?: str
   const txn = demo.transactions.find((item) => item.reference === reference);
   return (
     <div className="wrap py-8 stack">
-      <h1 className="text-3xl">{ok ? "Payment succeeded" : "Payment failed"}</h1>
+      <h1 className="text-3xl">{ok ? "Payment succeeded" : "Payment did not complete"}</h1>
       <div className={ok ? "notice" : "notice notice-bad"} role="status">
-        {ok ? "Access has been recorded for this sample account." : "No enrolment was created. You can try the simulation again."}
+        {ok
+          ? txn?.mode === "simulated"
+            ? "This was a simulated payment. No money moved. Access is recorded."
+            : "Payment received. Access is recorded."
+          : "No enrolment was created."}
       </div>
       {txn ? (
         <article className="card stack">
-          <h2>Receipt preview</h2>
+          <h2>Receipt</h2>
           <p>{txn.description}</p>
-          <p>
-            {naira(txn.amountNaira)} · {txn.status}
-          </p>
+          <p>Price {naira(txn.netNaira)} · VAT {naira(txn.vatNaira)} · Total {naira(txn.amountNaira)} · {txn.status}</p>
+          <p>A refund, when one is due, returns this total, including VAT.</p>
           <p>Reference {txn.reference}</p>
-          <p className="hint">{formatDate(txn.date)} · sample reference, not a live Paystack receipt</p>
+          <p className="hint">{formatDate(txn.date)}</p>
           {ok && txn.kind === "course" ? <p>Lifetime access. {refunds.selfPaced}</p> : null}
           {ok && txn.kind === "subscription" ? <p>{refunds.subscription}</p> : null}
         </article>
+      ) : reference ? (
+        <p>That reference is not on this account yet. Refresh if the payment has just completed.</p>
       ) : (
-        <p>That reference is not in this browser’s sample history. Run checkout again if you reset the demo.</p>
+        <p>Open this page from checkout so the receipt can be matched.</p>
       )}
       <div className="flex flex-wrap gap-2">
         {ok && txn?.courseSlug ? (
@@ -129,13 +162,8 @@ export function CheckoutResult({ ok, reference }: { ok: boolean; reference?: str
           </Link>
         ) : null}
         {ok && txn?.kind === "subscription" ? (
-          <Link className="btn btn-primary" href="/student/payments">
-            View subscription
-          </Link>
-        ) : null}
-        {!ok ? (
-          <Link className="btn btn-primary" href={txn?.kind === "subscription" ? "/checkout?kind=subscription&plan=monthly" : `/checkout?kind=course&slug=${txn?.courseSlug ?? "spreadsheets-for-support"}`}>
-            Try again
+          <Link className="btn btn-primary" href="/catalogue">
+            Browse included courses
           </Link>
         ) : null}
         <Link className="btn btn-secondary" href="/student/payments">

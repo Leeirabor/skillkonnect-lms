@@ -318,6 +318,7 @@ textarea {
   font-weight: 700;
 }
 
+input:not([type]),
 input[type="text"],
 input[type="email"],
 input[type="password"],
@@ -325,6 +326,7 @@ input[type="search"],
 input[type="tel"],
 input[type="url"],
 input[type="number"],
+input[type="date"],
 input[type="file"],
 select,
 textarea {
@@ -673,4 +675,5 @@ a.btn-on-dark-ghost:hover {
   .no-print { display: none !important; }
   body { background: #fff; }
   .certificate { break-inside: avoid; }
+  @page { size: A4 landscape; margin: 12mm; }
 }
