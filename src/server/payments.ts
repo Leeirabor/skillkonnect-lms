@@ -96,9 +96,13 @@ export async function initializePayScrow(input: {
   const quote = await quoteResponse.json() as { success?: boolean; data?: { totalSettlementAmount?: number; grandTotalPayable?: number; merchantCharge?: number }; message?: string; errors?: string[] };
   if (!quoteResponse.ok || !quote.success || quote.data?.totalSettlementAmount == null || quote.data?.grandTotalPayable == null || quote.data?.merchantCharge == null) throw new Error(quote.message || quote.errors?.join(" ") || "PayScrow could not calculate escrow fees.");
   const settlement = Number(quote.data.totalSettlementAmount);
-  const platformShare = Math.round((input.amountNaira - input.instructorShareNaira) * 100) / 100;
-  const merchantShare = Math.round((input.instructorShareNaira - Number(quote.data.merchantCharge)) * 100) / 100;
-  if (merchantShare <= 0 || Math.abs(platformShare + merchantShare - settlement) > 0.02) throw new Error("PayScrow's quoted settlement does not match the expected 30/70 split. No order was created.");
+  // PayScrow applies its escrow fee before release. Split the actual net settlement,
+  // not the gross checkout price, so the two beneficiaries receive exactly 30% / 70%.
+  const platformShare = Math.round(settlement * 0.3 * 100) / 100;
+  const merchantShare = Math.round((settlement - platformShare) * 100) / 100;
+  if (platformShare <= 0 || merchantShare <= 0 || Math.abs(platformShare + merchantShare - settlement) > 0.01) {
+    throw new Error("PayScrow's quoted settlement cannot be allocated using the agreed 30/70 split. No order was created.");
+  }
   const response = await fetch("https://api.payscrow.net/api/v3/marketplace/transactions/start", {
     method: "POST",
     headers: { BrokerApiKey: key, "Content-Type": "application/json" },
