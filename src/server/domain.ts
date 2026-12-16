@@ -203,7 +203,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   return { status: "payment" as const };
 }
 
-export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave" }) {
+export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave"; customerPhone?: string }) {
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
@@ -233,7 +233,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const reference = `PSK-${nid()}`;
   const shares = splitAmount(priced.net, input.kind);
   const platformShare = priced.total - shares.instructor;
-  const mode = "flutterwave" as const;
+  const mode = paymentsMode();
   await asActor(service, () =>
     sql(
       `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
