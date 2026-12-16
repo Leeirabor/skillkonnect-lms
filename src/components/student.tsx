@@ -321,7 +321,6 @@ export function Profile() {
   const selectedBank = banks.find((bank) => bank.code === profile.payoutBankCode);
   useEffect(() => {
     let active = true;
-    setBranches([]);
     if (!selectedBank?.hasBranches) return () => { active = false; };
     void demo.getFlutterwaveBranches(selectedBank.id).then((result) => {
       if (active && result.ok) setBranches(result.branches);
@@ -361,7 +360,7 @@ export function Profile() {
             <label className="field">
               <span>Bank</span>
               {banks.length > 0 ? (
-                <select value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value, payoutBranchCode: "" })} required>
+                <select value={profile.payoutBankCode} onChange={(event) => { setBranches([]); setProfile({ ...profile, payoutBankCode: event.target.value, payoutBranchCode: "" }); }} required>
                   <option value="">Choose your bank</option>
                   {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}{bank.hasBranches ? " · branch required" : ""}</option>)}
                 </select>
