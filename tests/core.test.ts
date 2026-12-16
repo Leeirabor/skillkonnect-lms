@@ -299,6 +299,18 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     ));
     assert.equal(completed[0]!.payout_status, "paid");
     assert.equal(completed[0]!.earning_status, "paid");
+    // A delayed failure notification must not reverse a confirmed payout or
+    // release its earnings for a second transfer.
+    await applyFlutterwaveEvent(JSON.stringify({
+      event: "transfer.completed",
+      data: { id: 987654, reference: transferReference, status: "FAILED" },
+    }), "test_flutterwave_webhook_hash");
+    const afterDelayedFailure = await asActor(service, () => sql<{ payout_status: string; earning_status: string }>(
+      "select p.status as payout_status, e.status as earning_status from instructor_payouts p join instructor_earnings e on e.payout_id = p.id where p.transfer_reference = $1",
+      [transferReference],
+    ));
+    assert.equal(afterDelayedFailure[0]!.payout_status, "paid");
+    assert.equal(afterDelayedFailure[0]!.earning_status, "paid");
   } finally {
     globalThis.fetch = originalFetch;
     delete process.env.FLW_SECRET_KEY;
