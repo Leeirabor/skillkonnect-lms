@@ -24,6 +24,9 @@ type UserRow = {
   bio: string;
   public_slug: string;
   paystack_subaccount: string;
+  payscrow_bank_code: string;
+  payscrow_account_number: string;
+  payscrow_account_name: string;
   date_of_birth: string | Date | null;
   portfolio_public: boolean;
   terms_version: string;
@@ -252,7 +255,17 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
       const customerPhone = input.customerPhone?.trim() ?? "";
       if (!phone || !merchantEmail || customerPhone.replace(/\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
-      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook" });
+      if (input.kind !== "course") throw new AppError("PayScrow escrow is currently available for course purchases only.");
+      const courseRows = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [input.slug ?? ""]));
+      const instructorId = courseRows[0]?.instructor_id;
+      const instructorRows = instructorId ? await asActor(service, () => sql<{ name: string; payscrow_bank_code: string; payscrow_account_number: string; payscrow_account_name: string }>("select name, payscrow_bank_code, payscrow_account_number, payscrow_account_name from users where id = $1", [instructorId])) : [];
+      const merchant = instructorRows[0];
+      const platformBankCode = process.env.PAYSCROW_LEENKONNECT_BANK_CODE?.trim() ?? "";
+      const platformAccountNumber = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NUMBER?.trim() ?? "";
+      const platformAccountName = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NAME?.trim() ?? "";
+      if (!merchant?.payscrow_bank_code || !/^\\d{10}$/.test(merchant.payscrow_account_number) || !merchant.payscrow_account_name) throw new AppError("The instructor must save a valid PayScrow settlement bank account before this course can accept escrow payments.");
+      if (!platformBankCode || !/^\\d{10}$/.test(platformAccountNumber) || !platformAccountName) throw new AppError("Leenkonnect's PayScrow settlement bank details are not configured.");
+      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook", merchantBankCode: merchant.payscrow_bank_code, merchantAccountNumber: merchant.payscrow_account_number, merchantAccountName: merchant.payscrow_account_name, platformBankCode, platformAccountNumber, platformAccountName });
       url = order.url;
       await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
     } else {
@@ -743,11 +756,11 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean; payscrowBankCode: string; payscrowAccountNumber: string; payscrowAccountName: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
   await asActor(service, () =>
-    sql("update users set name = $2, location = $3, bio = $4, paystack_subaccount = $5, portfolio_public = $6 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.subaccount.trim(), input.portfolioPublic]),
+    sql("update users set name = $2, location = $3, bio = $4, paystack_subaccount = $5, portfolio_public = $6, payscrow_bank_code = $7, payscrow_account_number = $8, payscrow_account_name = $9 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.subaccount.trim(), input.portfolioPublic, input.payscrowBankCode.trim(), input.payscrowAccountNumber.replace(/\\D/g, ""), input.payscrowAccountName.trim()]),
   );
 }
 
