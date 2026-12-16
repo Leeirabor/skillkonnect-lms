@@ -162,7 +162,7 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
     });
     let expectedAmount = 0;
     let expectedReference = "";
-    globalThis.fetch = async (input) => {
+    globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/v3/payments")) {
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/test" } }), { status: 200 });
@@ -252,7 +252,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         return new Response(JSON.stringify({ status: "success", data: [{ currency: "NGN", fee: 10 }] }), { status: 200 });
       }
       if (url.endsWith("/v3/transfers")) {
-        const body = JSON.parse(String((input as Request).body ?? "{}")) as { reference: string; amount: number };
+        const body = JSON.parse(String(init?.body ?? "{}")) as { reference: string; amount: number };
         transferReference = body.reference;
         assert.equal(body.amount, 5240);
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, status: "NEW", fee: 10 } }), { status: 200 });
