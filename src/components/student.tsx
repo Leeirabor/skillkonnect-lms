@@ -311,12 +311,23 @@ export function Payments() {
 export function Profile() {
   const demo = useDemo();
   const [profile, setProfile] = useState(demo.profile);
-  const [banks, setBanks] = useState<Array<{ code: string; name: string }>>([]);
+  const [banks, setBanks] = useState<Array<{ id: string; code: string; name: string; hasBranches: boolean }>>([]);
+  const [branches, setBranches] = useState<Array<{ code: string; name: string }>>([]);
   useEffect(() => {
     let active = true;
     void demo.getFlutterwaveBanks().then((result) => { if (active && result.ok) setBanks(result.banks); });
     return () => { active = false; };
   }, [demo]);
+  const selectedBank = banks.find((bank) => bank.code === profile.payoutBankCode);
+  useEffect(() => {
+    let active = true;
+    setBranches([]);
+    if (!selectedBank?.hasBranches) return () => { active = false; };
+    void demo.getFlutterwaveBranches(selectedBank.id).then((result) => {
+      if (active && result.ok) setBranches(result.branches);
+    });
+    return () => { active = false; };
+  }, [demo, selectedBank?.id, selectedBank?.hasBranches]);
   const [saved, setSaved] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
@@ -326,8 +337,8 @@ export function Profile() {
         className="card stack max-w-xl"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber });
-          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified }); setSaved("Profile saved."); } else setSaved(result.error);
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode });
+          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode }); setSaved("Profile saved."); } else setSaved(result.error);
         }}
       >
         <label className="field">
@@ -350,14 +361,25 @@ export function Profile() {
             <label className="field">
               <span>Bank</span>
               {banks.length > 0 ? (
-                <select value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} required>
+                <select value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value, payoutBranchCode: "" })} required>
                   <option value="">Choose your bank</option>
-                  {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}</option>)}
+                  {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}{bank.hasBranches ? " · branch required" : ""}</option>)}
                 </select>
               ) : (
                 <input inputMode="numeric" value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} placeholder="Flutterwave bank code, e.g. 044" />
               )}
             </label>
+            {selectedBank?.hasBranches ? (
+              <label className="field">
+                <span>Bank branch</span>
+                {branches.length > 0 ? (
+                  <select value={profile.payoutBranchCode} onChange={(event) => setProfile({ ...profile, payoutBranchCode: event.target.value })} required>
+                    <option value="">Choose your branch</option>
+                    {branches.map((branch) => <option key={branch.code} value={branch.code}>{branch.name}</option>)}
+                  </select>
+                ) : <p className="hint">Loading available branches…</p>}
+              </label>
+            ) : null}
             <label className="field">
               <span>10-digit account number</span>
               <input inputMode="numeric" maxLength={10} value={profile.payoutAccountNumber} onChange={(event) => setProfile({ ...profile, payoutAccountNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="Bank account number" />
