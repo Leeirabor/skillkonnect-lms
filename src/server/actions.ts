@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { createInstructorPayout, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
+import { createInstructorPayout, listFlutterwaveBanks, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
 import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
@@ -468,6 +468,15 @@ export async function reconcilePayoutAction(payoutId: string, outcome: "paid" | 
   try {
     const status = await manuallyReconcileInstructorPayout((await viewer()).id, payoutId, outcome, reason);
     return { ok: true as const, status };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function flutterwaveBanksAction() {
+  try {
+    const banks = await listFlutterwaveBanks();
+    return { ok: true as const, banks };
   } catch (error) {
     return fail(error);
   }
