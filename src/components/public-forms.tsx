@@ -112,10 +112,7 @@ export function SignupForm() {
               setError("Enter a real date of birth.");
               return;
             }
-            if (years < 13) {
-              setError("SkillKonnect is for learners aged 13 and over.");
-              return;
-            }
+            if (years < 13) return;
             const guardian = years < 18
               ? {
                   name: String(data.get("guardianName") ?? ""),
