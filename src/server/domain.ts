@@ -274,19 +274,27 @@ export async function fulfilPayment(reference: string) {
       net_naira: number;
       vat_naira: number;
       instructor_share: number;
-    }>("update payments set status = 'paid' where reference = $1 and status = 'pending' returning *", [reference]),
+    }>(
+      `with claimed as (
+         update payments set status = 'paid' where reference = $1 and status = 'pending' returning *
+       ),
+       earned as (
+         insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira)
+         select $2, p.id, c.instructor_id, p.course_slug, p.instructor_share
+         from claimed p join courses c on c.slug = p.course_slug
+         where p.kind = 'course' and p.mode = 'flutterwave' and c.instructor_id is not null and p.instructor_share > 0
+         on conflict (payment_id) do nothing
+       )
+       select * from claimed`,
+      [reference, nid()],
+    ),
   );
   const payment = claimed[0];
   if (!payment) return;
   const user = await mustUser(payment.user_id);
   if (payment.kind === "course" && payment.course_slug) {
     await writeEnrolment(user.id, payment.course_slug, "purchase");
-    const owners = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [payment.course_slug]));
-    const instructorId = owners[0]?.instructor_id;
-    if (instructorId && Number(payment.instructor_share) > 0) {
-      await asActor(service, () => sql("insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira) values ($1,$2,$3,$4,$5) on conflict (payment_id) do nothing", [nid(), payment.id, instructorId, payment.course_slug, Number(payment.instructor_share)]));
-      await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.payment_id = $3 and exists (select 1 from certificates c where c.user_id = $1 and c.course_slug = $2)", [user.id, payment.course_slug, payment.id]));
-    }
+    await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.payment_id = $3 and exists (select 1 from certificates c where c.user_id = $1 and c.course_slug = $2)", [user.id, payment.course_slug, payment.id]));
   }
   if (payment.kind === "subscription" && payment.plan_id) {
     const renews = new Date();
