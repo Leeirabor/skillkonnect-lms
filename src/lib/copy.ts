@@ -1,6 +1,6 @@
 export const PASS_MARK = 70;
 
-export const TERMS_VERSION = "0.2";
+export const TERMS_VERSION = "0.3";
 
 export const SPLIT = { instructorPercent: 70, platformPercent: 30 } as const;
 
