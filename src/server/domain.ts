@@ -4,7 +4,7 @@ import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
 import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
-import { resolveFlutterwaveAccount } from "@/server/payouts";
+import { applyFlutterwaveTransferEvent, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -311,7 +311,8 @@ export async function applyPaystackEvent(raw: string, signature: string | null) 
 
 export async function applyFlutterwaveEvent(raw: string, signature: string | null) {
   if (!verifyFlutterwaveSignature(signature)) throw new AppError("The Flutterwave webhook signature did not match.");
-  const event = JSON.parse(raw) as { event?: string; data?: { id?: number | string; tx_ref?: string; amount?: number; currency?: string; status?: string } };
+  const event = JSON.parse(raw) as { event?: string; data?: { id?: number | string; tx_ref?: string; reference?: string; amount?: number; currency?: string; status?: string } };
+  if (event.event === "transfer.completed") { await applyFlutterwaveTransferEvent(event); return; }
   const data = event.data;
   if (event.event !== "charge.completed" || data?.status !== "successful" || !data.id || !data.tx_ref) return;
   const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [data.tx_ref]));
