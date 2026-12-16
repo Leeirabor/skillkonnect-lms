@@ -321,7 +321,7 @@ export function Profile() {
         onSubmit={async (event) => {
           event.preventDefault();
           const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber });
-          setSaved(result.ok ? "Profile saved." : result.error);
+          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified }); setSaved("Profile saved."); } else setSaved(result.error);
         }}
       >
         <label className="field">
