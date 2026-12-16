@@ -6,6 +6,7 @@ import { daysLate, latePenalty, recordedGrade, refundDecision, scoreQuiz, vatOf,
 import { resetSeedForTests } from "../src/server/seed.ts";
 import {
   applyPaystackEvent,
+  applyFlutterwaveEvent,
   applyToTeach,
   beginCheckout,
   confirmGuardian,
@@ -127,6 +128,75 @@ test("signup, enrolment, quiz, late work, certificate and payment webhook", asyn
   const access = await asActor(service, () => sql<{ access: string }>("select access from enrolments where user_id = $1 and course_slug = $2", [studentId, paidSlug]));
   assert.equal(access[0]!.access, "purchase");
   delete process.env.PAYSTACK_SECRET_KEY;
+});
+
+test("Flutterwave checkout verifies the provider transaction and fulfils only once", async () => {
+  await fresh();
+  const originalFetch = globalThis.fetch;
+  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
+  try {
+    await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+    const admin = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
+    const account = await registerAccount({
+      name: "Flutterwave Learner",
+      email: "flutterwave-learner@example.com",
+      password: "Student1",
+      consent: true,
+      dateOfBirth: "2000-04-01",
+      userAgent: "test",
+      origin: "http://localhost",
+      ip: "203.0.113.44",
+    });
+    const token = new URL(account.verifyUrl!).searchParams.get("token")!;
+    await verifyEmailToken(token);
+    const learners = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'flutterwave-learner@example.com'"));
+    const courseSlug = await createCourse(admin[0]!.id, {
+      title: "Flutterwave test course",
+      summary: "A course used to verify hosted payment checkout.",
+      category: "IT support",
+      priceNaira: 7500,
+      subscriptionEligible: false,
+      publish: true,
+    });
+    let expectedAmount = 0;
+    let expectedReference = "";
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v3/payments")) {
+        return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/test" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/123456/verify")) {
+        return new Response(JSON.stringify({
+          status: "success",
+          data: { status: "successful", tx_ref: expectedReference, currency: "NGN", amount: expectedAmount },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "error", data: null }), { status: 404 });
+    };
+    const checkout = await beginCheckout({ userId: learners[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
+    assert.equal(checkout.mode, "flutterwave");
+    assert.equal(checkout.url, "https://checkout.flutterwave.com/test");
+    expectedReference = checkout.reference;
+    const pending = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [expectedReference]));
+    expectedAmount = Number(pending[0]!.amount_naira);
+    assert.equal(pending[0]!.mode, "flutterwave");
+    const payload = JSON.stringify({
+      event: "charge.completed",
+      data: { id: 123456, tx_ref: expectedReference, status: "successful", currency: "NGN", amount: expectedAmount },
+    });
+    await assert.rejects(() => applyFlutterwaveEvent(payload, "incorrect-hash"));
+    await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
+    await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
+    const paid = await asActor(service, () => sql<{ status: string }>("select status from payments where reference = $1", [expectedReference]));
+    assert.equal(paid[0]!.status, "paid");
+    const enrolments = await asActor(service, () => sql<{ id: string }>("select id from enrolments where user_id = $1 and course_slug = $2", [learners[0]!.id, courseSlug]));
+    assert.equal(enrolments.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.FLW_SECRET_KEY;
+    delete process.env.FLW_SECRET_HASH;
+  }
 });
 
 test("guardian wait, VAT, quiz lock, resubmissions and certificate status", async () => {
