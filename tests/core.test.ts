@@ -4,7 +4,7 @@ import test from "node:test";
 import { asActor, resetDatabaseForTests, sql } from "../src/lib/db.ts";
 import { daysLate, latePenalty, recordedGrade, refundDecision, scoreQuiz, vatOf, type QuizQuestion } from "../src/server/rules.ts";
 import { resetSeedForTests } from "../src/server/seed.ts";
-import { createInstructorPayout } from "../src/server/payouts.ts";
+import { createInstructorPayout, refreshInstructorPayout } from "../src/server/payouts.ts";
 import {
   applyPaystackEvent,
   applyFlutterwaveEvent,
@@ -255,6 +255,9 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         assert.equal(body.amount, 5240);
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, status: "NEW", fee: 10 } }), { status: 200 });
       }
+      if (url.endsWith("/v3/transfers/987654")) {
+        return new Response(JSON.stringify({ status: "success", data: { status: "NEW", fee: 10 } }), { status: 200 });
+      }
       if (url.endsWith("/v3/payments")) {
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
       }
@@ -289,6 +292,10 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     assert.ok(transferReference.startsWith("SKP-"));
     const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(processing[0]!.status, "processing");
+    const payoutRows = await asActor(service, () => sql<{ id: string }>("select id from instructor_payouts where transfer_reference = $1", [transferReference]));
+    assert.equal(await refreshInstructorPayout(admin[0]!.id, payoutRows[0]!.id), "PROCESSING");
+    const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
+    assert.equal(afterPendingRefresh[0]!.status, "processing");
     await applyFlutterwaveEvent(JSON.stringify({
       event: "transfer.completed",
       data: { id: 987654, reference: transferReference, status: "SUCCESSFUL" },
