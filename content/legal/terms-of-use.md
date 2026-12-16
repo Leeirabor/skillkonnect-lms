@@ -1,5 +1,5 @@
 > **DRAFT FOR REVIEW BY A NIGERIAN LAWYER. NOT YET IN FORCE. DO NOT PUBLISH.**
-> Draft v0.2, updated 16 December 2026 with Elisha Irabor's decisions. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
+> Draft v0.3, updated 16 December 2026 for Flutterwave payments. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
 
 # SkillKonnect Terms of Use
 
@@ -107,7 +107,7 @@ VAT is charged where applicable by law (see section 8).
 
 6.2 **What is included.** A subscription gives you access to **Leenkonnect's own courses** that are marked as included in the subscription. **Courses created by outside instructors are not included.** You buy them separately, as you do cohort courses.
 
-6.3 **Automatic renewal.** Your subscription renews automatically at the end of each period and Paystack charges your saved payment method, unless you cancel before the renewal date. We email a reminder at least **7 days** before an annual renewal and at least **3 days** before a monthly renewal, showing the amount and date.
+6.3 **No automatic renewal.** Each monthly or annual subscription period is a separate purchase. You must complete a new checkout to pay for the next period. We do not automatically charge a saved payment method.
 
 6.4 **Cancelling.** You can cancel at any time from your account settings or by contacting support. Cancellation takes effect at the **end of your current paid period**. You keep access until then.
 
@@ -135,9 +135,9 @@ VAT is charged where applicable by law (see section 8).
 
 8.2 **VAT.** Value Added Tax (VAT) at **7.5%** is added on top of our listed fees **where applicable by law**. The course or plan page shows the price before VAT, and checkout shows the VAT and the total before you pay. If the VAT rate changes by law, the new rate applies from the date it takes effect.
 
-8.3 **Payments are processed by Paystack.** When you pay, you are taken to Paystack's secure checkout. Paystack's own terms and privacy policy apply to the payment. **SkillKonnect does not see or store your full card details.** We receive only payment information such as the transaction reference, amount, date, status and the last digits and type of your card.
+8.3 **Payments are processed by Flutterwave.** When you pay, you are taken to Flutterwave's secure hosted checkout. Flutterwave's own terms and privacy policy apply to the payment. **SkillKonnect does not see or store your full card details.** We receive payment information such as the transaction reference, amount, date and payment status.
 
-8.4 Your purchase is confirmed when Paystack confirms that payment was successful.
+8.4 Your purchase is confirmed only after SkillKonnect verifies with Flutterwave that payment was successful.
 
 8.5 Discount codes and promotions apply only as described in the offer, cannot be exchanged for cash, and may end at any time.
 
@@ -151,7 +151,7 @@ VAT is charged where applicable by law (see section 8).
 - cohorts: full refund up to 7 days before the start, 50% until the end of week 1, then none; one free transfer to a later cohort;
 - subscriptions: cancel anytime; no refund for a period that has started, except billing errors;
 - duplicate or wrong charges are always refunded in full;
-- approved refunds are for the **full amount you paid, including VAT**. SkillKonnect absorbs the Paystack fees.
+- approved refunds are for the **full amount you paid, including VAT**. SkillKonnect absorbs Flutterwave processing fees.
 
 9.2 Nothing in these Terms or the Refund Policy takes away any right you have under the Federal Competition and Consumer Protection Act 2018 or other Nigerian law.
 
@@ -241,7 +241,7 @@ More detailed rules are in the Community Guidelines and Academic Integrity Polic
 
 ## 15. Third-party services
 
-The Platform relies on other services, including Paystack (payments), Google Meet or Jitsi (live sessions), WhatsApp (community) and LinkedIn (certificate sharing). Their own terms and privacy policies apply when you use them. We are not responsible for how those services work or for their availability.
+The Platform relies on other services, including Flutterwave (payments), Google Meet or Jitsi (live sessions), WhatsApp (community) and LinkedIn (certificate sharing). Their own terms and privacy policies apply when you use them. We are not responsible for how those services work or for their availability.
 
 ## 16. Availability and changes to the Platform
 
