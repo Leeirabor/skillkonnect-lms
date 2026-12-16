@@ -366,7 +366,7 @@ export function Profile() {
                   {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}{bank.hasBranches ? " · branch required" : ""}</option>)}
                 </select>
               ) : (
-                <input inputMode="numeric" value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} placeholder="Flutterwave bank code, e.g. 044" />
+                <p className="hint">Flutterwave bank list is unavailable. Please try again later or contact support.</p>
               )}
             </label>
             {selectedBank?.hasBranches ? (
