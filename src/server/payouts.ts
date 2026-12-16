@@ -247,7 +247,7 @@ export async function refreshInstructorPayout(actorId: string, payoutId: string)
 
 export async function applyFlutterwaveTransferEvent(event: { event?: string; data?: { id?: number | string; status?: string; reference?: string } }) {
   if (event.event !== "transfer.completed" || !event.data?.id) return false;
-  const rows = await asActor(service, () => sql<{ id: string }>("select id from instructor_payouts where transfer_id = $1 or transfer_reference = $2", [String(event.data?.id), event.data?.reference ?? ""]));
+  const rows = await asActor(service, () => sql<{ id: string; transfer_reference: string }>("select id, transfer_reference from instructor_payouts where transfer_id = $1 or transfer_reference = $2", [String(event.data?.id), event.data?.reference ?? ""]));
   const payout = rows[0];
   if (!payout) return false;
   // Treat the webhook as a notification, not the source of truth. Confirm
