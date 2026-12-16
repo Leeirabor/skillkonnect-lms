@@ -73,10 +73,16 @@ function Outline({ slug }: { slug: string }) {
               const done = demo.completed.includes(lesson.id);
               return (
                 <li key={lesson.id}>
-                  <Link className="flex min-h-11 items-center justify-between gap-2 py-1" href={`/learn/${slug}/${lesson.id}`}>
-                    <span>{lesson.title}</span>
-                    <span className="text-sm text-muted">{done ? "Done" : lesson.kind}</span>
-                  </Link>
+                  {lesson.locked ? (
+                    <span className="flex min-h-11 items-center justify-between gap-2 py-1 text-muted" aria-disabled="true">
+                      <span>{lesson.title}</span><span className="text-sm">Locked</span>
+                    </span>
+                  ) : (
+                    <Link className="flex min-h-11 items-center justify-between gap-2 py-1" href={`/learn/${slug}/${lesson.id}`}>
+                      <span>{lesson.title}</span>
+                      <span className="text-sm text-muted">{done ? "Done" : lesson.kind}</span>
+                    </Link>
+                  )}
                 </li>
               );
             })}
@@ -163,6 +169,18 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
       <div className="wrap py-6 stack">
         <h1 className="text-3xl">{found?.lesson.title}</h1>
         <Gate slug={slug} reason={access.reason} />
+      </div>
+    );
+  }
+  if (found.lesson.locked) {
+    return (
+      <div className="wrap py-8 stack">
+        <h1 className="text-3xl">{found.lesson.title}</h1>
+        <section className="card stack">
+          <h2>Lesson locked</h2>
+          <p>Complete the previous lesson before moving forward. Your next lesson will unlock automatically.</p>
+          <Link className="btn btn-secondary" href={`/learn/${slug}`}>Back to course</Link>
+        </section>
       </div>
     );
   }
