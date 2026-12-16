@@ -696,13 +696,22 @@ export async function addQuizQuestion(actorId: string, quizId: string, input: { 
   await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizzes[0].id, JSON.stringify(questions)]));
 }
 
-export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number) {
+export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
   await assertCanEdit(actorId, slug);
-  if (title.trim().length < 3) throw new AppError("Add an assignment title.");
+  if (title.trim().length < 3) throw new AppError("Add a title for this practical work.");
+  if (!["assignment", "lab", "capstone"].includes(kind)) throw new AppError("Choose a valid practical work type.");
+  if (kind !== "capstone" && !moduleId) throw new AppError("Select the module for this work.");
+  if (moduleId) {
+    const modules = await asActor(service, () => sql("select id from modules where id = $1 and course_slug = $2", [moduleId, slug]));
+    if (!modules.length) throw new AppError("That module does not belong to this course.");
+  }
+  const lines = instructions.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) throw new AppError("Add practical instructions.");
   await asActor(service, () =>
     sql(
-      `insert into assignments (id, course_slug, title, objective, instructions, due_days) values ($1,$2,$3,$3,$4::jsonb,$5)`,
-      [nid(), slug, title.trim(), JSON.stringify(instructions.split("\n").map((line) => line.trim()).filter(Boolean)), dueDays],
+      `insert into assignments (id, course_slug, module_id, kind, title, objective, instructions, due_days)
+       values ($1,$2,$3,$4,$5,$5,$6::jsonb,$7)`,
+      [nid(), slug, moduleId ?? null, kind, title.trim(), JSON.stringify(lines), dueDays],
     ),
   );
 }
