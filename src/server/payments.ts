@@ -34,7 +34,7 @@ export function verifyFlutterwaveSignature(signature: string | null): boolean {
 
 export function verifyPayScrowSignature(raw: Buffer, timestamp: string | null, signature: string | null): boolean {
   const secret = process.env.PAYSCROW_WEBHOOK_SECRET?.trim() ?? "";
-  if (!secret || !timestamp || !signature || !/^\\d{1,12}$/.test(timestamp) || !/^sha256=[0-9a-f]{64}$/.test(signature)) return false;
+  if (!secret || !timestamp || !signature || !/^\d{1,12}$/.test(timestamp) || !/^sha256=[0-9a-f]{64}$/.test(signature)) return false;
   if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
   const digest = createHmac("sha256", secret).update(timestamp + ".").update(raw).digest("hex");
   return safeEqual(digest, signature.slice(7));
@@ -64,7 +64,7 @@ export async function initializeFlutterwave(input: {
 
 export async function verifyFlutterwaveTransaction(transactionId: string, reference: string, amountNaira: number): Promise<boolean> {
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
-  if (!secret || !/^\\d+$/.test(transactionId)) return false;
+  if (!secret || !/^\d+$/.test(transactionId)) return false;
   const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/verify`, {
     headers: { Authorization: `Bearer ${secret}` },
   });
