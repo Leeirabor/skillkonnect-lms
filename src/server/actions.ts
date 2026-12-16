@@ -122,7 +122,7 @@ export async function enrolAction(slug: string) {
   }
 }
 
-export async function checkoutAction(input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual" }) {
+export async function checkoutAction(input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" | "payscrow" }) {
   try {
     const user = await viewer();
     const result = await beginCheckout({ userId: user.id, origin: await origin(), ...input });
