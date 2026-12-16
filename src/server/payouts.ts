@@ -174,7 +174,7 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
     });
     await recordAudit(admin.name, "Initiated instructor payout", transferReference);
     if (status === "failed") throw new Error("Flutterwave reported that the transfer failed. The eligible balance is available for a later retry.");
-    return { status, reference: transferReference, amount: transferAmount, fee: Number(body.data.fee ?? fee) };
+    return { status, reference: transferReference, amount: transferAmount, fee: Number(transfer.fee ?? fee) };
   } catch (error) {
     const rows = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payoutId]));
     if (rows[0]?.status === "preparing") {
