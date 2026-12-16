@@ -262,14 +262,27 @@ export async function manuallyReconcileInstructorPayout(actorId: string, payoutI
   return outcome;
 }
 
-export async function listFlutterwaveBanks(): Promise<Array<{ code: string; name: string }>> {
+export async function listFlutterwaveBanks(): Promise<Array<{ id: string; code: string; name: string; hasBranches: boolean }>> {
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
   if (!secret) return [];
-  const response = await fetch("https://api.flutterwave.com/v3/banks/NG", { headers: { Authorization: `Bearer ${secret}` } });
-  const body = await response.json() as { status?: string; data?: Array<{ code?: string; name?: string }> };
+  const response = await fetch("https://api.flutterwave.com/v3/banks/NG", { headers: { Authorization: "Bearer " + secret } });
+  const body = await response.json() as { status?: string; data?: Array<{ id?: number | string; code?: string; name?: string; has_branches?: boolean }> };
   if (!response.ok || body.status !== "success" || !Array.isArray(body.data)) return [];
   return body.data
-    .filter((bank) => Boolean(bank.code && bank.name))
-    .map((bank) => ({ code: String(bank.code), name: String(bank.name) }))
+    .filter((bank) => Boolean(bank.id && bank.code && bank.name))
+    .map((bank) => ({ id: String(bank.id), code: String(bank.code), name: String(bank.name), hasBranches: Boolean(bank.has_branches) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listFlutterwaveBranches(bankId: string): Promise<Array<{ code: string; name: string }>> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret || !/^\\d+$/.test(bankId)) return [];
+  const url = "https://api.flutterwave.com/v3/banks/" + encodeURIComponent(bankId) + "/branches";
+  const response = await fetch(url, { headers: { Authorization: "Bearer " + secret } });
+  const body = await response.json() as { status?: string; data?: Array<{ branch_code?: string; branch_name?: string }> };
+  if (!response.ok || body.status !== "success" || !Array.isArray(body.data)) return [];
+  return body.data
+    .filter((branch) => Boolean(branch.branch_code && branch.branch_name))
+    .map((branch) => ({ code: String(branch.branch_code), name: String(branch.branch_name) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
