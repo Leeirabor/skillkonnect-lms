@@ -3,9 +3,16 @@ import pg from "pg";
 
 const url = process.env.DATABASE_URL?.trim() ?? "";
 const files = (await readdir("migrations").catch(() => [])).filter((file) => file.endsWith(".sql")).sort();
-if (url === "" || files.length === 0) {
+if (files.length === 0) {
   console.log("migrate: nothing to do");
   process.exit(0);
+}
+if (url === "") {
+  if (process.env.SKIP_DATABASE_MIGRATIONS === "true") {
+    console.log("migrate: skipped by explicit build/test configuration");
+    process.exit(0);
+  }
+  throw new Error("DATABASE_URL is required to apply production database migrations.");
 }
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url });
 await client.connect();
