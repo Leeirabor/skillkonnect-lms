@@ -66,7 +66,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
       return undefined;
     },
     enrolFree: (slug: string) => run(enrolAction(slug)),
-    checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual" }) => checkoutAction(input),
+    checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" | "payscrow" }) => checkoutAction(input),
     toggleComplete: (lessonId: string) => run(toggleLessonAction(lessonId)),
     submitQuiz: (quizId: string, answers: Record<string, string>) => run(quizAction(quizId, answers)),
     submitAssignment: (assignmentId: string, text: string, fileName?: string, bytes?: number[], link = "") =>
