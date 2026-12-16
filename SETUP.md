@@ -69,3 +69,8 @@ npm test
 npm run build
 npm run seed:demo
 ```
+
+
+## PayScrow escrow settlement
+
+PayScrow course payments are quoted before checkout. The marketplace order uses two settlement accounts: 30% of PayScrow's quoted net settlement to Leenkonnect and 70% to the course instructor. This is separate from `merchantChargePercentage`, which controls who bears PayScrow's escrow fee. The current integration assigns the escrow fee to the merchant. Configure Leenkonnect's verified PayScrow settlement bank details using `PAYSCROW_LEENKONNECT_BANK_CODE`, `PAYSCROW_LEENKONNECT_ACCOUNT_NUMBER`, and `PAYSCROW_LEENKONNECT_ACCOUNT_NAME`. Instructors must save their PayScrow bank code, account number and account name in their profile. Use PayScrow bank codes from its supported-banks endpoint. Test with PayScrow staging credentials before production.
