@@ -3,7 +3,7 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyPaystackSignature } from "@/server/payments";
+import { initializeFlutterwave, initializePayScrow, initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -200,7 +200,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   return { status: "payment" as const };
 }
 
-export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian" }) {
+export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave" | "payscrow" }) {
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
@@ -230,7 +230,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const reference = `PSK-${nid()}`;
   const shares = splitAmount(priced.net, input.kind);
   const platformShare = priced.total - shares.instructor;
-  const mode = paymentsMode();
+  const mode = input.provider ?? paymentsMode();
   await asActor(service, () =>
     sql(
       `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
@@ -244,17 +244,21 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   }
   let url = "";
   try {
-    url = await initializePaystack({
-      email: user.email,
-      amountNaira: priced.total,
-      reference,
-      callbackUrl: `${input.origin}/checkout/success?reference=${reference}`,
-      subaccount: subaccount || undefined,
-      metadata: { userId: user.id, kind: input.kind, slug: input.slug ?? "" },
-    });
-  } catch (error) {
-    throw new AppError(error instanceof Error ? error.message : "Payment could not start.");
-  }
+    if (mode === "flutterwave") {
+      url = await initializeFlutterwave({ email: user.email, name: user.name, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference });
+    } else if (mode === "payscrow") {
+      const phone = process.env.PAYSCROW_MERCHANT_PHONE?.trim() ?? "";
+      const merchantEmail = process.env.PAYSCROW_MERCHANT_EMAIL?.trim() ?? "";
+      const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
+      const customerPhone = process.env.PAYSCROW_TEST_CUSTOMER_PHONE?.trim() ?? "";
+      if (!phone || !merchantEmail || !customerPhone) throw new AppError("PayScrow requires separate broker, merchant and learner contact details. Configure the contact settings before enabling it.");
+      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook" });
+      url = order.url;
+      await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
+    } else {
+      url = await initializePaystack({ email: user.email, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference, subaccount: subaccount || undefined, metadata: { userId: user.id, kind: input.kind, slug: input.slug ?? "" } });
+    }
+  } catch (error) { throw new AppError(error instanceof Error ? error.message : "Payment could not start."); }
   return { mode, reference, url };
 }
 
@@ -301,6 +305,27 @@ export async function applyPaystackEvent(raw: string, signature: string | null) 
   if (!verifyPaystackSignature(raw, signature)) throw new AppError("The payment signature did not match.");
   const event = JSON.parse(raw) as { event?: string; data?: { reference?: string } };
   if (event.event === "charge.success" && event.data?.reference) await fulfilPayment(event.data.reference);
+}
+
+export async function applyFlutterwaveEvent(raw: string, signature: string | null) {
+  if (!verifyFlutterwaveSignature(signature)) throw new AppError("The Flutterwave webhook signature did not match.");
+  const event = JSON.parse(raw) as { event?: string; data?: { id?: number | string; tx_ref?: string; amount?: number; currency?: string; status?: string } };
+  const data = event.data;
+  if (event.event !== "charge.completed" || data?.status !== "successful" || !data.id || !data.tx_ref) return;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [data.tx_ref]));
+  const payment = rows[0];
+  if (!payment || payment.mode !== "flutterwave" || data.currency !== "NGN" || Number(data.amount) < Number(payment.amount_naira)) return;
+  if (await verifyFlutterwaveTransaction(String(data.id), data.tx_ref, Number(payment.amount_naira))) await fulfilPayment(data.tx_ref);
+}
+
+export async function applyPayScrowEvent(raw: Buffer, timestamp: string | null, signature: string | null) {
+  if (!verifyPayScrowSignature(raw, timestamp, signature)) throw new AppError("The PayScrow webhook signature did not match.");
+  const event = JSON.parse(raw.toString("utf8")) as { transactionNumber?: string; externalReference?: string; paymentStatus?: string; escrowStatus?: string; amountPaid?: string; currency?: string };
+  if (event.paymentStatus !== "Paid" || event.escrowStatus !== "InEscrow" || !event.externalReference) return;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string; provider_reference: string }>("select amount_naira, mode, provider_reference from payments where reference = $1", [event.externalReference]));
+  const payment = rows[0];
+  if (!payment || payment.mode !== "payscrow" || payment.provider_reference !== event.transactionNumber || event.currency !== "NGN" || Number(event.amountPaid) < Number(payment.amount_naira)) return;
+  await fulfilPayment(event.externalReference);
 }
 
 export async function recordRefund(actorId: string, paymentId: string, billingError = false) {
