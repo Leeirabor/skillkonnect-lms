@@ -286,6 +286,13 @@ export function TransactionsAdmin() {
                 const result = await demo.payInstructor(item.instructorId);
                 setMessage(result.ok ? "Transfer submitted to Flutterwave. Check the payout status below." : result.error);
               }}>Approve and pay</button>
+              <button type="button" className="btn btn-secondary mt-2" onClick={async () => {
+                const reason = window.prompt("Enter the reason for rejecting this eligible instructor balance:");
+                if (!reason || reason.trim().length < 5) { setMessage("A rejection reason of at least 5 characters is required."); return; }
+                if (!window.confirm("Reject all currently eligible earnings for " + item.instructorName + "?")) return;
+                const result = await demo.rejectInstructor(item.instructorId, reason);
+                setMessage(result.ok ? "Eligible earnings rejected and audit logged." : result.error);
+              }}>Reject with reason</button>
             </article>
           ))}
           <h3 className="mt-3">Payout history</h3>
