@@ -11,6 +11,7 @@ import {
   applyToTeach,
   beginCheckout,
   confirmGuardian,
+  confirmPaymentReturn,
   createCourse,
   createFirstAdmin,
   enrolInCourse,
@@ -187,6 +188,7 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
       data: { id: 123456, tx_ref: expectedReference, status: "successful", currency: "NGN", amount: expectedAmount },
     });
     await assert.rejects(() => applyFlutterwaveEvent(payload, "incorrect-hash"));
+    assert.equal(await confirmPaymentReturn(expectedReference, "123456"), true);
     await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
     await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
     const paid = await asActor(service, () => sql<{ status: string }>("select status from payments where reference = $1", [expectedReference]));
