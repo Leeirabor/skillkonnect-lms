@@ -3,7 +3,7 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializeFlutterwave, initializePayScrow, initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPayScrowStatus, verifyPaystackSignature } from "@/server/payments";
+import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -215,16 +215,11 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const settings = await readSettings();
   let net = 0;
   let description = "";
-  let subaccount = "";
   if (input.kind === "course") {
     const course = await mustCourse(input.slug ?? "");
     if (course.status !== "published" || course.price_naira <= 0) throw new AppError("That course does not need a payment.");
     net = course.price_naira;
     description = course.title;
-    if (course.instructor_id) {
-      const instructor = await mustUser(course.instructor_id);
-      subaccount = instructor.paystack_subaccount;
-    }
   } else {
     net = input.planId === "annual" ? settings.annual : settings.monthly;
     description = input.planId === "annual" ? "SkillKonnect annual subscription" : "SkillKonnect monthly subscription";
