@@ -8,34 +8,39 @@ Open `/setup` once, while no administrator exists, and choose the first administ
 
 ## Environment variables
 
-Set these in the app’s secret store when you have the live account. Leave a variable unset to keep the safe fallback.
+Set secrets in Render's Environment settings. Never commit secret keys or paste them into source files.
 
-| Variable | Required now | Fallback when unset |
-| --- | --- | --- |
-| `DATABASE_URL` | Provided by the app host when `cursor-app.json` declares Postgres. Do not paste it into the repo. | Local development uses a file database in `.pglite`. Tests use an in-memory database. |
-| `APP_URL` | No | Links in email use this origin when it is set, otherwise the browser origin of the request. Example: `https://skillkonnect.apps.grok.bot` |
-| `DEMO_MODE` | No | Leave unset. Set to `true` only if an administrator should see the role switcher. Server actions still use the real account role. |
-| `CLOUDINARY_CLOUD_NAME` | No | Video and image upload shows a clear message, and the lesson player shows a placeholder. |
-| `CLOUDINARY_API_KEY` | No | Same as above. |
-| `CLOUDINARY_API_SECRET` | No | Same as above. |
-| `VIDEO_PROVIDER` | No | `cloudinary`. Set to `bunny` to use the Bunny Stream adapter instead. |
-| `BUNNY_STREAM_API_KEY` | Only if `VIDEO_PROVIDER=bunny` | Bunny uploads stay disabled. |
-| `BUNNY_LIBRARY_ID` | Only if `VIDEO_PROVIDER=bunny` | Bunny uploads stay disabled. |
-| `BUNNY_TOKEN_KEY` | No | Bunny playback URLs are unsigned until this is set. |
-| `PAYSTACK_SECRET_KEY` | No | Checkout is labelled simulated. It records the enrolment and the 70/30 split, and no money moves. |
-| `PAYSTACK_PUBLIC_KEY` | No | Not read by the server. The hosted Paystack page is opened from the secret-key checkout. Keep the public key for a later client checkout. |
-| `RESEND_API_KEY` | No | Email is written to the server log and to `email_log`. Verification and reset links are also shown once to the person who asked for them. |
-| `RESEND_FROM` | No | `SkillKonnect <onboarding@resend.dev>` until you set a verified sender. |
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Production PostgreSQL connection supplied by the host. |
+| `APP_URL` | Public application URL used when generating callback and email links. |
+| `FLW_SECRET_KEY` | Flutterwave API secret key. Use the test secret key while testing and the live key only after approval. |
+| `FLW_PUBLIC_KEY` | Flutterwave public key. The current hosted-checkout flow does not expose it to the browser. |
+| `FLW_SECRET_HASH` | The webhook secret hash configured in Flutterwave Dashboard → Settings → Webhooks. It is not the API secret key. |
+| `RESEND_API_KEY` | Optional email delivery. Without it, development emails are written to the local email log. |
+| `RESEND_FROM` | Optional verified sender address for Resend. |
 
-Webhook address for Paystack: `https://skillkonnect.apps.grok.bot/api/paystack/webhook`
+Other variables for media uploads and video hosting are documented in [DEPLOY.md](DEPLOY.md). PayScrow settings remain in `.env.example` for a future reactivation, but PayScrow is not available in the current checkout.
 
-The signature is HMAC SHA512 of the raw body with `PAYSTACK_SECRET_KEY`, in the `x-paystack-signature` header.
+## Flutterwave payments
 
-## Payments
+The active checkout provider is Flutterwave only. Checkout creates a hosted payment link using `FLW_SECRET_KEY`. The learner returns to:
 
-A course purchase records 70% for the instructor and 30% for SkillKonnect. If the instructor has saved a Paystack subaccount code on their profile, checkout sends that code. Create the subaccount in Paystack with `percentage_charge` of **30**. That is the share the main SkillKonnect account keeps. The instructor receives the other 70%. Subscriptions are not split.
+`https://YOUR-DOMAIN/checkout/success?reference=...`
 
-Each subscription period is a single checkout. Nothing renews it automatically. Cancelling stops the next period. Access lasts until `renews_on`.
+Configure this webhook in Flutterwave Dashboard:
+
+`https://YOUR-DOMAIN/api/flutterwave/webhook`
+
+For the current v3 integration, Flutterwave sends the `verif-hash` header. The application compares it with `FLW_SECRET_HASH`, then verifies the transaction directly with Flutterwave before granting course access or activating a subscription. A browser redirect or webhook alone is not treated as proof of payment.
+
+Use Flutterwave test credentials for initial testing. Confirm the secret key and webhook hash are both test-account values. Do not switch to live keys until the end-to-end test is successful and you approve the launch.
+
+In development, the app may show a simulated checkout when Flutterwave credentials are absent. Production checkout fails closed if the Flutterwave secret key is missing; it must never grant free access through the development simulation.
+
+Course revenue allocation in the application is 70% instructor and 30% SkillKonnect. Subscription revenue belongs to SkillKonnect. The current Flutterwave hosted-checkout implementation does not yet automatically split payouts between instructor and platform accounts; that settlement process must be configured and tested separately before instructor payouts are treated as automated.
+
+Each subscription period is a single checkout. Nothing renews automatically. Cancelling stops the next period. Access lasts until `renews_on`.
 
 ## Video
 
@@ -47,7 +52,7 @@ Uploads try Cloudinary authenticated delivery first. If the free plan rejects th
 
 ## Learners under 18
 
-A learner aged 13 to 17 names a parent or guardian at sign-up. Until that person confirms, the learner can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If the guardian does not confirm within 14 days, the account is deleted. A paid Paystack charge on that account is refunded first, when the secret key is set. Learners under 13 cannot register. The WhatsApp community is hidden for anyone under 18.
+A learner aged 13 to 17 names a parent or guardian at sign-up. Until that person confirms, the learner can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If the guardian does not confirm within 14 days, the account is deleted. A payment refund on that account must be processed and reconciled with Flutterwave before the refund is recorded in SkillKonnect. Learners under 13 cannot register. The WhatsApp community is hidden for anyone under 18.
 
 ## VAT, attempts and cookies
 
@@ -69,8 +74,3 @@ npm test
 npm run build
 npm run seed:demo
 ```
-
-
-## PayScrow escrow settlement
-
-PayScrow course payments are quoted before checkout. The marketplace order uses two settlement accounts: 30% of PayScrow's quoted net settlement to Leenkonnect and 70% to the course instructor. This is separate from `merchantChargePercentage`, which controls who bears PayScrow's escrow fee. The current integration assigns the escrow fee to the merchant. Configure Leenkonnect's verified PayScrow settlement bank details using `PAYSCROW_LEENKONNECT_BANK_CODE`, `PAYSCROW_LEENKONNECT_ACCOUNT_NUMBER`, and `PAYSCROW_LEENKONNECT_ACCOUNT_NAME`. Instructors must save their PayScrow bank code, account number and account name in their profile. Use PayScrow bank codes from its supported-banks endpoint. Test with PayScrow staging credentials before production.
