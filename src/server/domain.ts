@@ -635,6 +635,21 @@ export async function addLessonToCourse(actorId: string, slug: string, input: { 
   return id;
 }
 
+export async function saveLessonLabGuide(actorId: string, lessonId: string, title: string, stepsText: string) {
+  const lesson = await lessonRow(lessonId);
+  await assertCanEdit(actorId, lesson.course_slug);
+  const cleanTitle = title.trim();
+  const steps = stepsText.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (cleanTitle && steps.length === 0) throw new AppError("Add at least one practical step to the lab guide.");
+  if (cleanTitle.length > 120 || steps.some((step) => step.length > 500) || steps.length > 30) {
+    throw new AppError("Keep the lab guide to 30 steps, with each step under 500 characters.");
+  }
+  await asActor(service, () => sql(
+    "update lessons set lab_title = $2, lab_steps = $3::jsonb where id = $1",
+    [lessonId, cleanTitle, JSON.stringify(steps)],
+  ));
+}
+
 export async function attachLessonVideo(actorId: string, lessonId: string, file: Buffer, filename: string) {
   const lesson = await lessonRow(lessonId);
   await assertCanEdit(actorId, lesson.course_slug);
