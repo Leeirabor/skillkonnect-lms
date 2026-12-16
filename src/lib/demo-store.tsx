@@ -102,7 +102,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     },
     playback: (lessonId: string, quality: "480" | "720") => playbackAction(lessonId, quality),
     addQuestion: (quizId: string, prompt: string, kind: "multiple_choice" | "true_false") => run(questionAction(quizId, prompt, kind)),
-    addTask: (slug: string, title: string, instructions: string, dueDays: number) => run(taskAction(slug, title, instructions, dueDays)),
+    addTask: (slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") => run(taskAction(slug, title, instructions, dueDays, moduleId, kind)),
     setCourseStatus: (slug: string, status: string) => run(statusAction(slug, status)),
     addApplication: (areas: string, outline: string, termsAccepted: boolean) => run(applyAction(areas, outline, termsAccepted)),
     setApplication: (id: string, status: string, note: string) => run(applicationAction(id, status, note)),
