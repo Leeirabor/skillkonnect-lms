@@ -251,7 +251,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       const merchantEmail = process.env.PAYSCROW_MERCHANT_EMAIL?.trim() ?? "";
       const merchantName = process.env.PAYSCROW_MERCHANT_NAME?.trim() ?? "SkillKonnect";
       const customerPhone = input.customerPhone?.trim() ?? "";
-      if (!phone || !merchantEmail || customerPhone.replace(/\\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
+      if (!phone || !merchantEmail || customerPhone.replace(/\D/g, "").length < 7) throw new AppError("PayScrow requires a valid learner phone number and separate broker and merchant contact details.");
       const order = await initializePayScrow({ reference, description, amountNaira: priced.total, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook" });
       url = order.url;
       await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
