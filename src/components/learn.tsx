@@ -191,16 +191,14 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
           ))}
           {lesson?.lab ? (
             <section className="card stack">
-              <h2>Lab guide</h2>
+              <h2>Guided practical lab</h2>
               <p>{lesson.lab.title}</p>
               <ol className="bullets" style={{ listStyle: "decimal" }}>
                 {lesson.lab.steps.map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              <a className="btn btn-secondary" href={lesson.lab.file} download>
-                Download lab guide
-              </a>
+              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : <p className="hint">Follow these steps and submit your evidence where requested by your instructor.</p>}
             </section>
           ) : null}
           {lesson?.check ? (
