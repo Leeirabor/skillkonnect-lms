@@ -258,14 +258,14 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       if (input.kind !== "course") throw new AppError("PayScrow escrow is currently available for course purchases only.");
       const courseRows = await asActor(service, () => sql<{ instructor_id: string | null }>("select instructor_id from courses where slug = $1", [input.slug ?? ""]));
       const instructorId = courseRows[0]?.instructor_id;
-      const instructorRows = instructorId ? await asActor(service, () => sql<{ name: string; payscrow_bank_code: string; payscrow_account_number: string; payscrow_account_name: string }>("select name, payscrow_bank_code, payscrow_account_number, payscrow_account_name from users where id = $1", [instructorId])) : [];
+      const instructorRows = instructorId ? await asActor(service, () => sql<{ name: string; email: string; payscrow_bank_code: string; payscrow_account_number: string; payscrow_account_name: string }>("select name, email, payscrow_bank_code, payscrow_account_number, payscrow_account_name from users where id = $1", [instructorId])) : [];
       const merchant = instructorRows[0];
       const platformBankCode = process.env.PAYSCROW_LEENKONNECT_BANK_CODE?.trim() ?? "";
       const platformAccountNumber = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NUMBER?.trim() ?? "";
       const platformAccountName = process.env.PAYSCROW_LEENKONNECT_ACCOUNT_NAME?.trim() ?? "";
       if (!merchant?.payscrow_bank_code || !/^\\d{10}$/.test(merchant.payscrow_account_number) || !merchant.payscrow_account_name) throw new AppError("The instructor must save a valid PayScrow settlement bank account before this course can accept escrow payments.");
       if (!platformBankCode || !/^\\d{10}$/.test(platformAccountNumber) || !platformAccountName) throw new AppError("Leenkonnect's PayScrow settlement bank details are not configured.");
-      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, instructorShareNaira: shares.instructor, customerName: user.name, customerEmail: user.email, customerPhone, merchantName, merchantEmail, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook", merchantBankCode: merchant.payscrow_bank_code, merchantAccountNumber: merchant.payscrow_account_number, merchantAccountName: merchant.payscrow_account_name, platformBankCode, platformAccountNumber, platformAccountName });
+      const order = await initializePayScrow({ reference, description, amountNaira: priced.total, instructorShareNaira: shares.instructor, customerName: user.name, customerEmail: user.email, customerPhone, merchantName: merchant.name, merchantEmail: merchant.email, merchantPhone: phone, returnUrl: input.origin + "/checkout/success?reference=" + reference, webhookUrl: input.origin + "/api/payscrow/webhook", merchantBankCode: merchant.payscrow_bank_code, merchantAccountNumber: merchant.payscrow_account_number, merchantAccountName: merchant.payscrow_account_name, platformBankCode, platformAccountNumber, platformAccountName });
       url = order.url;
       await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1", [reference, order.transactionNumber]));
     } else {
