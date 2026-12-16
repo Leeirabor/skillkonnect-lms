@@ -16,7 +16,7 @@ const homes: Record<string, string> = {
   instructor: "/instructor",
   course_manager: "/manage",
   admin: "/admin",
-  support_officer: "/admin/support",
+  support_officer: "/support",
 };
 
 export function LoginForm() {
