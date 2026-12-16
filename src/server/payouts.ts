@@ -102,7 +102,13 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
   }
   try {
     const transferAmount = grossAmount - fee;
-    if (transferAmount < 1) throw new Error("The transfer fee is greater than the instructor's available share.");
+    if (transferAmount < 1) {
+      await asActor(service, async () => {
+        await sql("update instructor_payouts set status = 'failed', failure_reason = 'Transfer fee exceeds the instructor share.' where id = $1", [payoutId]);
+        await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
+      });
+      throw new Error("The transfer fee is greater than the instructor's available share.");
+    }
     const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
     const response = await fetch("https://api.flutterwave.com/v3/transfers", {
       method: "POST",
@@ -205,4 +211,20 @@ export async function rejectInstructorEarnings(actorId: string, instructorId: st
   if (!rows.length) throw new Error("There is no eligible instructor balance to reject.");
   await recordAudit(admin.name, "Rejected instructor earnings", instructorId + ": " + note);
   return rows.length;
+}
+
+export async function manuallyReconcileInstructorPayout(actorId: string, payoutId: string, outcome: "paid" | "failed", reason: string) {
+  const admin = await requireAdmin(actorId);
+  const note = reason.trim();
+  if (note.length < 10) throw new Error("Enter a reconciliation note of at least 10 characters.");
+  const rows = await asActor(service, () => sql<{ id: string; transfer_reference: string; status: string }>("select id, transfer_reference, status from instructor_payouts where id = $1", [payoutId]));
+  const payout = rows[0];
+  if (!payout || payout.status !== "needs_review") throw new Error("Only a payout awaiting manual review can be reconciled this way.");
+  await asActor(service, async () => {
+    await sql("update instructor_payouts set status = $2, provider_status = $3, admin_note = $4, failure_reason = case when $2 = 'failed' then $4 else '' end, paid_at = case when $2 = 'paid' then coalesce(paid_at, now()) else paid_at end where id = $1", [payoutId, outcome, outcome === "paid" ? "MANUALLY_CONFIRMED_SUCCESS" : "MANUALLY_CONFIRMED_FAILURE", note]);
+    if (outcome === "paid") await sql("update instructor_earnings set status = 'paid' where payout_id = $1", [payoutId]);
+    else await sql("update instructor_earnings set status = 'pending', payout_id = null where payout_id = $1", [payoutId]);
+  });
+  await recordAudit(admin.name, outcome === "paid" ? "Manually confirmed instructor payout" : "Manually confirmed failed instructor payout", payout.transfer_reference + ": " + note);
+  return outcome;
 }
