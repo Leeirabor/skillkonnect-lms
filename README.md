@@ -18,7 +18,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000), then open [/setup](http://localhost:3000/setup) and create the first administrator. That page works only while no administrator exists. The account you create there is already confirmed. There is no built-in password.
 
-IT Support and Cybersecurity Fundamentals are seeded as free courses. Video, email and Paystack stay in a safe fallback until their keys are set. No video vendor is named in the interface.
+IT Support and Cybersecurity Fundamentals are seeded as free courses. Video and email stay in a safe fallback until their keys are set. Payments use Flutterwave; the development-only simulated checkout is disabled in production. No video vendor is named in the interface.
 
 Local data is kept in `.pglite/` (ignored by git). Stop the dev server before running another command that opens that folder. Delete `.pglite/` if you want an empty database, then start the server again and visit `/setup`.
 
