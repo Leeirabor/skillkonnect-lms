@@ -1,13 +1,14 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
+import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
+import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
 function fail(error: unknown) {
   if (!(error instanceof AppError)) console.error(error);
-  return { ok: false as const, error: error instanceof AppError ? error.message : "Something went wrong. Please try again." };
+  return { ok: false as const, error: error instanceof Error ? error.message : "Something went wrong. Please try again." };
 }
 
 async function origin() {
@@ -122,7 +123,7 @@ export async function enrolAction(slug: string) {
   }
 }
 
-export async function checkoutAction(input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual" }) {
+export async function checkoutAction(input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" }) {
   try {
     const user = await viewer();
     const result = await beginCheckout({ userId: user.id, origin: await origin(), ...input });
@@ -220,6 +221,16 @@ export async function lessonAction(slug: string, title: string, objective: strin
   } catch (error) {
     return fail(error);
   }
+}
+
+
+export async function courseImageAction(slug: string, form: FormData) {
+  try {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "Choose an image file." };
+    await attachCourseImage((await viewer()).id, slug, Buffer.from(await file.arrayBuffer()));
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
 }
 
 export async function videoAction(lessonId: string, form: FormData) {
@@ -339,10 +350,10 @@ export async function cancelAction() {
   }
 }
 
-export async function profileAction(input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) {
+export async function profileAction(input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) {
   try {
-    await updateProfile((await viewer()).id, input);
-    return { ok: true as const };
+    const result = await updateProfile((await viewer()).id, input);
+    return { ok: true as const, ...result };
   } catch (error) {
     return fail(error);
   }
@@ -424,4 +435,58 @@ export async function revokeConsentAction(id: string, note: string) {
 export async function demoRoleAction(role: string) {
   if (process.env.DEMO_MODE !== "true") return;
   (await cookies()).set("sk_demo_role", role, { ...baseCookie, maxAge: 60 * 60 * 8 });
+}
+
+export async function instructorPayoutAction(instructorId: string) {
+  try {
+    const result = await createInstructorPayout((await viewer()).id, instructorId, (await origin()) + "/api/flutterwave/webhook");
+    return { ok: true as const, ...result };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function refreshPayoutAction(payoutId: string) {
+  try {
+    const status = await refreshInstructorPayout((await viewer()).id, payoutId);
+    return { ok: true as const, status };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function rejectInstructorPayoutAction(instructorId: string, reason: string) {
+  try {
+    const count = await rejectInstructorEarnings((await viewer()).id, instructorId, reason);
+    return { ok: true as const, count };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function reconcilePayoutAction(payoutId: string, outcome: "paid" | "failed", reason: string) {
+  try {
+    const status = await manuallyReconcileInstructorPayout((await viewer()).id, payoutId, outcome, reason);
+    return { ok: true as const, status };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function flutterwaveBanksAction() {
+  try {
+    const banks = await listFlutterwaveBanks();
+    return { ok: true as const, banks };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function flutterwaveBranchesAction(bankId: string) {
+  try {
+    const branches = await listFlutterwaveBranches(bankId);
+    return { ok: true as const, branches };
+  } catch (error) {
+    return fail(error);
+  }
 }

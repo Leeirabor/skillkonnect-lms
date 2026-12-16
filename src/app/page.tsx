@@ -1,6 +1,5 @@
 "use client";
 
-import { Logo } from "@/components/logo";
 import { brand } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
@@ -14,43 +13,23 @@ export default function HomePage() {
   return (
     <>
       <section className="hero">
-        <svg className="pointer-events-none absolute inset-y-0 right-0 h-full w-[70%]" viewBox="0 0 400 600" preserveAspectRatio="none" aria-hidden="true">
-          <polygon points="160,0 400,0 400,600 40,600" fill="#20BFA9" opacity="0.16" />
-          <polygon points="250,0 400,0 400,600 120,600" fill="#20BFA9" opacity="0.28" />
-        </svg>
-        <div className="wrap relative grid gap-10 py-12 md:grid-cols-[1.15fr_0.85fr] md:py-20">
-          <div>
+        <div className="wrap grid items-center gap-10 py-12 md:grid-cols-2 md:py-16">
+          <div className="relative z-10">
             <p className="text-sm font-semibold tracking-wide text-white">A Leenkonnect company</p>
-            <h1 className="mt-4 font-display text-5xl font-bold tracking-tight text-white sm:text-6xl">
-              <span>Skill</span>
-              <span style={{ color: "#20BFA9" }}>Konnect</span>
+            <h1 className="mt-4 max-w-xl font-display text-4xl font-bold tracking-tight text-white sm:text-6xl">
+              Build practical tech skills. Grow your future.
             </h1>
-            <p className="mt-4 font-display text-3xl text-white">Learn. Build. Grow.</p>
-            <p className="mt-2 text-xl text-white">Your pathway into technology.</p>
-            <p className="mt-5 max-w-xl text-lg text-white">
-              Practical technology courses for beginners in Nigeria. Study at your own pace, practise on workplace tasks, and keep a record of what you can do.
+            <p className="mt-5 max-w-lg text-lg text-white">
+              Learn technology through practical, beginner-friendly courses designed to help you build real workplace skills.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link className="btn btn-on-dark" href="/catalogue">
-                Browse courses
-              </Link>
-              <Link className="btn btn-on-dark-ghost" href="/signup">
-                Create a free account
-              </Link>
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link className="btn btn-on-dark" href="/catalogue">Explore courses</Link>
+              <Link className="btn btn-on-dark-ghost" href="/signup">Get started</Link>
             </div>
-            <p className="mt-4 max-w-xl text-sm text-white">IT Support and Cybersecurity Fundamentals are free. Other prices are set by an administrator.</p>
           </div>
-          <div className="grid gap-3">
-            {[
-              ["Learn", "Short lessons in plain language, with a lab guide you can download. Video, when a lesson has one, stays at a low resolution."],
-              ["Build", "Guided practice, then a task you do yourself: a ticket, a checklist or a workplace scenario."],
-              ["Grow", "Feedback on your work. A certificate when you meet the pass mark. A portfolio of graded practical work."],
-            ].map(([title, copy]) => (
-              <article key={title} className="rounded-[14px] bg-white p-4 text-navy">
-                <h2 className="text-xl">{title}</h2>
-                <p className="mt-1">{copy}</p>
-              </article>
-            ))}
+          <div className="relative">
+            <img src={published.find((course) => course.imageUrl)?.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=85"} alt="Learner studying technology on a laptop" className="h-64 w-full rounded-2xl object-cover shadow-2xl md:h-96" />
+            <div className="absolute -bottom-4 -left-3 rounded-xl bg-white px-4 py-3 font-semibold text-navy shadow-lg sm:left-4">Learn. Build. Grow.</div>
           </div>
         </div>
       </section>
@@ -61,10 +40,7 @@ export default function HomePage() {
         <div className="grid-cards cols-3 mt-6">
           {published.map((course) => (
             <article key={course.slug} className="card flex flex-col gap-3">
-              <div className="flex h-16 items-center gap-3 rounded-[10px] bg-navy px-3 text-white">
-                <Logo tone="inverse" compact />
-                <span className="text-sm font-semibold">{course.category}</span>
-              </div>
+              <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-44 w-full rounded-xl object-cover" />
               <div className="flex flex-wrap gap-2">
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
                 <span className="badge badge-muted">Self-paced</span>

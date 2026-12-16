@@ -8,6 +8,7 @@ import {
   cancelAction,
   checkoutAction,
   createCourseAction,
+  courseImageAction,
   demoRoleAction,
   enrolAction,
   gradeAction,
@@ -19,6 +20,12 @@ import {
   postAction,
   priceAction,
   profileAction,
+  instructorPayoutAction,
+  refreshPayoutAction,
+  rejectInstructorPayoutAction,
+  flutterwaveBanksAction,
+  flutterwaveBranchesAction,
+  reconcilePayoutAction,
   questionAction,
   revokeCertificateAction,
   revokeConsentAction,
@@ -66,7 +73,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
       return undefined;
     },
     enrolFree: (slug: string) => run(enrolAction(slug)),
-    checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual" }) => checkoutAction(input),
+    checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" }) => checkoutAction(input),
     toggleComplete: (lessonId: string) => run(toggleLessonAction(lessonId)),
     submitQuiz: (quizId: string, answers: Record<string, string>) => run(quizAction(quizId, answers)),
     submitAssignment: (assignmentId: string, text: string, fileName?: string, bytes?: number[], link = "") =>
@@ -78,6 +85,10 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     savePrice: (slug: string, priceNaira: number, subscriptionEligible: boolean) => run(priceAction(slug, priceNaira, subscriptionEligible)),
     createCourse: (input: { title: string; summary: string; category: string; priceNaira: number; subscriptionEligible: boolean; publish: boolean }) => run(createCourseAction(input)),
     addLesson: (slug: string, moduleId: string, title: string, objective = "", body = "") => run(lessonAction(slug, title, objective, body, moduleId)),
+    uploadCourseImage: async (slug: string, file: File) => {
+      const form = new FormData(); form.set("file", file);
+      const result = await courseImageAction(slug, form); if (result.ok) refresh(); return result;
+    },
     uploadVideo: async (lessonId: string, file: File) => {
       const form = new FormData();
       form.set("file", file);
@@ -96,7 +107,13 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     setSupport: (id: string, status: string) => run(supportStatusAction(id, status)),
     saveSettings: (input: { monthly: number; annual: number; whatsapp: string; vatEnabled: boolean; vatRate: number; quizAttempts: number; quizLockHours: number; assignmentSubmissions: number }) => run(settingsAction(input)),
     cancelRenewal: () => run(cancelAction()),
-    updateProfile: (profile: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) => run(profileAction(profile)),
+    getFlutterwaveBanks: () => flutterwaveBanksAction(),
+    getFlutterwaveBranches: (bankId: string) => flutterwaveBranchesAction(bankId),
+    updateProfile: (profile: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) => run(profileAction(profile)),
+    payInstructor: (instructorId: string) => run(instructorPayoutAction(instructorId)),
+    refreshPayout: (payoutId: string) => run(refreshPayoutAction(payoutId)),
+    rejectInstructor: (instructorId: string, reason: string) => run(rejectInstructorPayoutAction(instructorId, reason)),
+    reconcilePayout: (payoutId: string, outcome: "paid" | "failed", reason: string) => run(reconcilePayoutAction(payoutId, outcome, reason)),
     setCertificateListed: (id: string, listed: boolean) => run(certificateListedAction(id, listed)),
     revokeCertificate: (id: string, reason: string) => run(revokeCertificateAction(id, reason)),
     revokeConsent: (id: string, note: string) => run(revokeConsentAction(id, note)),

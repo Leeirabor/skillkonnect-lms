@@ -1,5 +1,5 @@
 > **DRAFT FOR REVIEW BY A NIGERIAN LAWYER. NOT YET IN FORCE. DO NOT PUBLISH.**
-> Draft v0.2, updated 16 December 2026 with Elisha Irabor's decisions. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
+> Draft v0.3, updated 16 December 2026 for Flutterwave payments and instructor payouts. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
 
 # SkillKonnect Privacy Policy
 
@@ -36,14 +36,14 @@ We collect only what we need to run SkillKonnect. **We do not collect your Natio
 | **Guardian consent records** (learners aged 13 to 17 only) | Date and time the consent email was sent and confirmed, the email address that confirmed, IP address and device at confirmation, version of the Terms accepted, and any withdrawal of consent with its date | Our Platform |
 | **Learning records** | Courses you enrol in, lessons watched, progress, completion status | Our Platform |
 | **Assessment data** | Quiz answers and scores, assignment and project submissions, marks, feedback, late penalties, academic integrity findings | You, instructors, our Platform |
-| **Payment metadata** | Transaction reference, amount, VAT, currency, date, status, plan, payment channel, card type and last 4 digits, Paystack customer code, refund records | Paystack |
+| **Payment metadata** | Transaction reference, amount, VAT, currency, date, status, plan and refund records | Flutterwave |
 | **Certificate data** | Name on certificate, course, instructor, date issued, certificate ID, portfolio items you choose to show | Our Platform, you |
 | **Community and support** | Discussion board posts, reports, messages to support | You |
 | **Technical and analytics data** | IP address, device and browser type, pages visited, approximate location (city or country), session times, video playback events | Your device, cookies (see Cookie Policy) |
 | **Watermark and security logs** | The email shown in the video watermark, viewing logs, login history | Our Platform |
-| **Instructor data** (instructors only) | Name, contact details, professional background, portfolio, CV or portfolio, sample lesson, the outcome of an identity check against a government-issued photo ID (a copy of the ID itself is deleted within 30 days of our decision), Paystack subaccount reference, sales and payout records | The instructor, Paystack |
+| **Instructor data** (instructors only) | Name, contact details, professional background, portfolio, CV or portfolio, sample lesson, the outcome of an identity check against a government-issued photo ID (a copy of the ID itself is deleted within 30 days of our decision), Flutterwave-verified bank code, account number, account name and branch code where required, sales and payout records | The instructor, Flutterwave |
 
-**We do not store your card number, CVV or PIN.** Card details are entered on Paystack's checkout and handled by Paystack.
+**We do not store your card number, CVV or PIN.** Card details are entered on Flutterwave's hosted checkout and handled by Flutterwave.
 
 ## 4. Why we use your data and our legal basis
 
@@ -100,7 +100,7 @@ Some quizzes are marked automatically. Automated marks can affect whether you pa
 | [Database provider — to be named] | Stores account, learning and certificate records | Account, learning, assessment, certificate data | [location to be confirmed] |
 | Cloudinary | Stores and streams course videos and images; applies watermarks | Video viewing data, watermark email, images you upload | Outside Nigeria [location to be confirmed] |
 | Resend | Sends emails | Name, email, email content | Outside Nigeria [location to be confirmed] |
-| Paystack | Processes payments, subscriptions, refunds and instructor split payments | Name, email, phone, payment details | Nigeria and other countries where Paystack and its group operate |
+| Flutterwave | Processes learner payments, verifies instructor bank accounts, initiates instructor bank transfers and processes refunds | Name, email, phone, payment details and instructor payout account details where applicable | Nigeria and other countries where Flutterwave and its group operate |
 | Google Meet / Jitsi | Live cohort sessions | Name, email, voice, video and chat during sessions | Outside Nigeria [location to be confirmed] |
 | [Analytics tool — to be named] | Basic website analytics | Technical and usage data | [location to be confirmed] |
 
@@ -203,7 +203,7 @@ If you are unhappy with how we handle your data, please contact our DPO first. Y
 
 ## 16. Links to other sites
 
-The Platform links to other sites and services (such as Paystack, WhatsApp and LinkedIn). Their privacy practices are their own, and this policy does not cover them.
+The Platform links to other sites and services (such as Flutterwave, WhatsApp and LinkedIn). Their privacy practices are their own, and this policy does not cover them.
 
 ## 17. Changes to this policy
 

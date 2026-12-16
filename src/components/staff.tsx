@@ -75,7 +75,17 @@ export function CourseQueue() {
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
               </div>
               <h2>{course.title}</h2>
-              <p className="hint">{course.category} · {course.instructorName}</p>
+              <p className="hint">{course.category} · {course.instructorName}</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
+              <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const file = new FormData(form).get("image") as File | null;
+                if (file && file.size) void demo.uploadCourseImage(course.slug, file);
+                form.reset();
+              }}>
+                <label className="field"><span>Course image</span><input name="image" type="file" accept="image/*" required /></label>
+                <button className="btn btn-secondary" type="submit">Upload / replace image</button>
+              </form>
               <div className="flex flex-wrap gap-2">
                 <Link className="btn btn-secondary" href={`/courses/${course.slug}`}>
                   Preview
@@ -264,6 +274,57 @@ export function TransactionsAdmin() {
             ) : null}
           </article>
         ))}
+        <section className="card stack">
+          <h2>Instructor payouts</h2>
+          <p className="hint">Eligible balances include completed courses after the 7-day release period. Minimum payout is ₦5,000. Transfer fees are deducted from the instructor share.</p>
+          {demo.payoutBalances.length === 0 ? <p>No instructor balances are currently eligible for payout.</p> : null}
+          {demo.payoutBalances.map((item) => (
+            <article key={item.instructorId} className="border-t pt-3">
+              <p><strong>{item.instructorName}</strong> · {naira(item.availableNaira)} available</p>
+              <button type="button" className="btn btn-primary mt-2" onClick={async () => {
+                if (!window.confirm("Initiate a Flutterwave bank transfer for " + item.instructorName + " from the eligible balance of " + naira(item.availableNaira) + "?")) return;
+                const result = await demo.payInstructor(item.instructorId);
+                setMessage(result.ok ? "Transfer submitted to Flutterwave. Check the payout status below." : result.error);
+              }}>Approve and pay</button>
+              <button type="button" className="btn btn-secondary mt-2" onClick={async () => {
+                const reason = window.prompt("Enter the reason for rejecting this eligible instructor balance:");
+                if (!reason || reason.trim().length < 5) { setMessage("A rejection reason of at least 5 characters is required."); return; }
+                if (!window.confirm("Reject all currently eligible earnings for " + item.instructorName + "?")) return;
+                const result = await demo.rejectInstructor(item.instructorId, reason);
+                setMessage(result.ok ? "Eligible earnings rejected and audit logged." : result.error);
+              }}>Reject with reason</button>
+            </article>
+          ))}
+          <h3 className="mt-3">Payout history</h3>
+          {demo.payouts.length === 0 ? <p>No payouts have been initiated.</p> : null}
+          {demo.payouts.map((item) => (
+            <article key={item.id} className="border-t pt-3">
+              <p><strong>{item.instructorName}</strong> · {naira(item.grossAmount)} gross · {item.status}</p>
+              <p className="hint">Instructor receives {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference} · {item.providerStatus || "Awaiting provider status"}</p>
+              {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
+              {item.status === "processing" && item.transferId ? <button type="button" className="btn btn-secondary mt-2" onClick={async () => { const result = await demo.refreshPayout(item.id); setMessage(result.ok ? "Flutterwave transfer status: " + result.status : result.error); }}>Check transfer status</button> : null}
+              {item.status === "needs_review" ? (
+                <div className="notice mt-2 stack">
+                  <p>Check Flutterwave Dashboard using this transfer reference before taking further action. Do not initiate another transfer yet.</p>
+                  <button type="button" className="btn btn-secondary" onClick={async () => {
+                    const note = window.prompt("Confirm the transfer is SUCCESSFUL in Flutterwave Dashboard. Enter the evidence or reconciliation note:");
+                    if (!note || note.trim().length < 10) { setMessage("A reconciliation note of at least 10 characters is required."); return; }
+                    if (!window.confirm("Mark this payout as paid based on your Flutterwave verification?")) return;
+                    const result = await demo.reconcilePayout(item.id, "paid", note);
+                    setMessage(result.ok ? "Payout manually marked paid and audit logged." : result.error);
+                  }}>Confirm successful transfer</button>
+                  <button type="button" className="btn btn-secondary" onClick={async () => {
+                    const note = window.prompt("Confirm the transfer FAILED in Flutterwave Dashboard. Enter the evidence or reconciliation note:");
+                    if (!note || note.trim().length < 10) { setMessage("A reconciliation note of at least 10 characters is required."); return; }
+                    if (!window.confirm("Mark this payout as failed and return the balance to the eligible queue?")) return;
+                    const result = await demo.reconcilePayout(item.id, "failed", note);
+                    setMessage(result.ok ? "Payout marked failed; eligible balance returned to the queue." : result.error);
+                  }}>Confirm failed transfer</button>
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </section>
         {message ? <p role="status">{message}</p> : null}
       </div>
     </Workspace>

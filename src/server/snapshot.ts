@@ -51,10 +51,12 @@ export async function loadSnapshot() {
   const enrolments = user
     ? await asActor(service, () =>
         sql<Record<string, unknown>>(
-          staff || instructor
+          staff
             ? "select * from enrolments order by started_on desc"
-            : "select * from enrolments where user_id = $1 order by started_on desc",
-          staff || instructor ? [] : [userId],
+            : instructor
+              ? "select * from enrolments where course_slug in (select slug from courses where instructor_id = $1) order by started_on desc"
+              : "select * from enrolments where user_id = $1 order by started_on desc",
+          staff ? [] : [userId],
         ),
       )
     : [];
@@ -69,8 +71,12 @@ export async function loadSnapshot() {
     : [];
   const submissionRows = await asActor(service, () =>
     sql<Record<string, unknown>>(
-      staff || instructor ? "select * from submissions" : "select * from submissions where user_id = $1",
-      staff || instructor ? [] : [userId || "none"],
+      staff
+        ? "select * from submissions"
+        : instructor
+          ? "select s.* from submissions s join assignments a on a.id = s.assignment_id where a.course_slug in (select slug from courses where instructor_id = $1)"
+          : "select * from submissions where user_id = $1",
+      staff ? [] : [userId || "none"],
     ),
   );
   const attemptWork = submissionRows.length
@@ -83,13 +89,39 @@ export async function loadSnapshot() {
   );
   const payments = await asActor(service, () =>
     sql<Record<string, unknown>>(
-      staff || instructor ? "select * from payments order by created_at desc" : "select * from payments where user_id = $1 order by created_at desc",
-      staff || instructor ? [] : [userId || "none"],
+      staff
+        ? "select * from payments order by created_at desc"
+        : instructor
+          ? "select p.* from payments p join courses c on c.slug = p.course_slug where c.instructor_id = $1 and p.kind = 'course' order by p.created_at desc"
+          : "select * from payments where user_id = $1 order by created_at desc",
+      staff ? [] : [userId || "none"],
     ),
   );
   const subscriptions = await asActor(service, () =>
     sql<Record<string, unknown>>(staff ? "select * from subscriptions" : "select * from subscriptions where user_id = $1", staff ? [] : [userId || "none"]),
   );
+  const payoutRows = role === "admin"
+    ? await asActor(service, () => sql<Record<string, unknown>>("select p.*, u.name as instructor_name from instructor_payouts p join users u on u.id = p.instructor_id order by p.created_at desc"))
+    : instructor
+      ? await asActor(service, () => sql<Record<string, unknown>>("select * from instructor_payouts where instructor_id = $1 order by created_at desc", [userId]))
+      : [];
+  const payoutBalanceRows = role === "admin"
+    ? await asActor(service, () => sql<Record<string, unknown>>(
+        `select e.instructor_id, u.name, sum(e.amount_naira)::int as available_naira
+         from instructor_earnings e join users u on u.id = e.instructor_id
+         join payments p on p.id = e.payment_id
+         where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid' and p.mode = 'flutterwave'
+         group by e.instructor_id, u.name having sum(e.amount_naira) >= 5000 order by u.name`,
+      ))
+    : [];
+  const earningsRows = instructor
+    ? await asActor(service, () => sql<Record<string, unknown>>(
+        `select e.*, p.description, p.created_at as payment_date
+         from instructor_earnings e join payments p on p.id = e.payment_id
+         where e.instructor_id = $1 order by e.created_at desc`,
+        [userId],
+      ))
+    : [];
   const applications = await asActor(service, () =>
     sql<Record<string, unknown>>(
       staff ? "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id order by a.created_at desc" : "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id where a.user_id = $1",
@@ -113,9 +145,13 @@ export async function loadSnapshot() {
     ? await asActor(service, () => sql<Record<string, unknown>>("select * from support_requests order by opened_on desc"))
     : [];
   const audit = role === "admin" ? await asActor(service, () => sql<Record<string, unknown>>("select * from audit_log order by created_at desc limit 80")) : [];
-  const progressRows =
-    staff || instructor
-      ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>("select user_id, lesson_id from lesson_progress"))
+  const progressRows = staff
+    ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>("select user_id, lesson_id from lesson_progress"))
+    : instructor
+      ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>(
+          "select lp.user_id, lp.lesson_id from lesson_progress lp join lessons l on l.id = lp.lesson_id where l.course_slug in (select slug from courses where instructor_id = $1)",
+          [userId],
+        ))
       : [];
   const progressByUser: Record<string, string[]> = {};
   for (const row of progressRows) {
@@ -335,6 +371,11 @@ export async function loadSnapshot() {
       bio: user?.bio ?? "",
       slug: user?.public_slug ?? "",
       subaccount: user?.paystack_subaccount ?? "",
+      payoutBankCode: user?.payout_bank_code ?? "",
+      payoutAccountNumber: user?.payout_account_number ?? "",
+      payoutAccountName: user?.payout_account_name ?? "",
+      payoutBranchCode: user?.payout_branch_code ?? "",
+      payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },
     viewer: { gate, under18 },
@@ -387,6 +428,35 @@ export async function loadSnapshot() {
       mode: String(row.mode),
       instructorShare: Number(row.instructor_share),
       platformShare: Number(row.platform_share),
+    })),
+    payouts: payoutRows.map((row) => ({
+      id: String(row.id),
+      instructorId: String(row.instructor_id),
+      instructorName: String(row.instructor_name ?? user?.name ?? ""),
+      grossAmount: Number(row.gross_amount),
+      transferFee: Number(row.transfer_fee),
+      transferAmount: Number(row.transfer_amount),
+      status: String(row.status),
+      reference: String(row.transfer_reference),
+      transferId: row.transfer_id ? String(row.transfer_id) : "",
+      providerStatus: String(row.provider_status ?? ""),
+      failureReason: String(row.failure_reason ?? ""),
+      date: iso(row.created_at),
+      paidAt: row.paid_at ? iso(row.paid_at) : "",
+    })),
+    payoutBalances: payoutBalanceRows.map((row) => ({
+      instructorId: String(row.instructor_id),
+      instructorName: String(row.name),
+      availableNaira: Number(row.available_naira),
+    })),
+    earnings: earningsRows.map((row) => ({
+      id: String(row.id),
+      description: String(row.description),
+      amountNaira: Number(row.amount_naira),
+      status: String(row.status),
+      rejectionReason: String(row.rejection_reason ?? ""),
+      eligibleOn: row.eligible_on ? iso(row.eligible_on) : "",
+      date: iso(row.payment_date),
     })),
     subscriptions: subscriptions.map((row) => ({
       id: String(row.id),

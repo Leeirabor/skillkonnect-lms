@@ -219,6 +219,7 @@ export function Workspace({
           ["/instructor/students", "Students"],
           ["/instructor/cohorts", "Cohorts"],
           ["/instructor/earnings", "Earnings"],
+          ["/student/profile", "Payout account"],
         ]
       : role === "course_manager"
         ? [

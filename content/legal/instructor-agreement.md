@@ -1,5 +1,5 @@
 > **DRAFT FOR REVIEW BY A NIGERIAN LAWYER. NOT YET IN FORCE. DO NOT PUBLISH OR SIGN.**
-> Draft v0.2, updated 16 December 2026 with Elisha Irabor's decisions. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
+> Draft v0.3, updated 16 December 2026 for the Flutterwave payout model. Remaining text in [square brackets] is a placeholder to fill in before publication. Legal review is still required before launch.
 
 # SkillKonnect Instructor Agreement
 
@@ -17,10 +17,10 @@ You accept this Agreement electronically by ticking the acceptance box during yo
 - **Course**: any course, lesson, video, text, quiz, assignment, project, file or live session you submit to SkillKonnect.
 - **Gross Sale Amount**: the price a learner actually pays for your Course, after any discount and excluding VAT.
 - **VAT**: value added tax at 7.5%, added on top of the course price where applicable by law. SkillKonnect sells to the learner, collects the VAT and accounts for it; VAT is not part of the revenue share.
-- **Net Sale Amount**: the Gross Sale Amount minus the Paystack transaction fee for that sale.
+- **Net Sale Amount**: the Gross Sale Amount, excluding VAT. Payment processing and bank-transfer fees are not deducted before calculating the revenue share.
 - **Instructor Share**: 70% of the Net Sale Amount.
 - **SkillKonnect Share**: 30% of the Net Sale Amount.
-- **Subaccount**: your Paystack subaccount, set up so Paystack can split each payment and send your share directly to you.
+- **Payout Account**: a Nigerian bank account in your name or your registered business's name, verified through Flutterwave.
 
 ## 2. Applying and being verified
 
@@ -30,7 +30,7 @@ You accept this Agreement electronically by ticking the acceptance box during yo
 
 - your identity, checked against a valid government-issued photo ID (we keep a record of the result and delete the copy of your ID within 30 days of our decision) and your contact details;
 - your professional experience and subject-matter expertise: a CV or LinkedIn profile, a portfolio or examples of work, and a short sample lesson (5 to 10 minutes);
-- that you can receive payments through a Paystack Subaccount in your own name or your registered business's name.
+- that you can receive payouts into a Nigerian bank account in your own name or your registered business's name, verified through Flutterwave.
 
 2.3 We decide whether to approve your application. We may decline an application without giving detailed reasons. Approval does not create a guarantee that any Course will be published or sold.
 
@@ -91,11 +91,11 @@ You accept this Agreement electronically by ticking the acceptance box during yo
 - **70%** of the Net Sale Amount goes to **you**;
 - **30%** of the Net Sale Amount goes to **SkillKonnect**.
 
-6.3 **How you are paid.** Payments are split automatically by **Paystack** at the time of sale. Your share is sent to your Subaccount and settled to your bank account on Paystack's settlement schedule. SkillKonnect does not hold your share of the money. The Paystack fee on each sale is shared in proportion to each party's share of the Net Sale Amount, so the 70/30 split is applied after the fee.
+6.3 **How you are paid.** Learner payments are collected by SkillKonnect through **Flutterwave**. There is no escrow and no automatic split at checkout. Your 70% share is recorded in your instructor earnings ledger. It becomes eligible for payout **7 days after the learner earns a course-completion certificate**, provided the payment remains paid and is not under refund, dispute or chargeback review. Payouts are processed by an administrator, normally monthly, once your eligible balance reaches at least **₦5,000**. We transfer the eligible amount to your verified Payout Account through Flutterwave. The Flutterwave bank-transfer fee is deducted from your share; SkillKonnect does not deduct its 30% share again at payout. A payout may be delayed while we investigate a payment, refund, chargeback, account-verification issue or provider outage.
 
-6.4 **Refunds and chargebacks.** If a learner is refunded under the Refund Policy, or a payment is reversed or charged back, your share of that sale (the amount you received) is reversed too. SkillKonnect absorbs the Paystack fees and refunds the VAT; you are not charged for these. Where Paystack cannot reverse your share automatically, we may deduct it from your future earnings or ask you to repay it within 14 days.
+6.4 **Refunds and chargebacks.** If a learner is refunded under the Refund Policy, or a payment is reversed or charged back, the corresponding instructor earning is cancelled if it has not yet been paid. If it has already been paid, we may deduct the amount from your future earnings or ask you to repay it within 14 days. The learner receives the full amount paid, including VAT, under the Refund Policy. SkillKonnect absorbs payment processing fees; any recovery of an instructor share already paid is handled under this section.
 
-6.5 **Statements.** You can see your sales and earnings in your instructor dashboard and in your Paystack account.
+6.5 **Statements.** You can see your sales, earnings, payout status and payout references in your instructor dashboard. You do not need a Flutterwave subaccount.
 
 6.6 **Taxes.** You are responsible for your own taxes on your earnings, including income tax and any VAT registration you need. We may deduct or report taxes where Nigerian law requires us to.
 
@@ -166,7 +166,7 @@ You are an **independent contractor**. Nothing in this Agreement makes you an em
 
 13.2 **By us.** We may end this Agreement with 30 days' written notice for any reason, or immediately if you seriously breach it, act fraudulently, or put learners at risk.
 
-13.3 **What happens next.** When this Agreement ends: new sales of your Courses stop; amounts already earned are settled through Paystack, less any refunds or chargebacks; and sections 4, 5.3, 6.4, 7, 9, 10, 11, 14, 15 and 17 continue.
+13.3 **What happens next.** When this Agreement ends: new sales of your Courses stop; amounts already earned are paid under section 6, less any refunds, chargebacks or other amounts properly due; and sections 4, 5.3, 6.4, 7, 9, 10, 11, 14, 15 and 17 continue.
 
 ## 14. Indemnity
 

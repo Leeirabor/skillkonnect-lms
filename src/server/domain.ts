@@ -3,7 +3,8 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializePaystack, paymentsMode, refundPaystack, splitAmount, verifyPaystackSignature } from "@/server/payments";
+import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBranches, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
@@ -24,6 +25,14 @@ type UserRow = {
   bio: string;
   public_slug: string;
   paystack_subaccount: string;
+  payscrow_bank_code: string;
+  payscrow_account_number: string;
+  payscrow_account_name: string;
+  payout_bank_code: string;
+  payout_account_number: string;
+  payout_account_name: string;
+  payout_account_verified_at: string | null;
+  payout_branch_code: string;
   date_of_birth: string | Date | null;
   portfolio_public: boolean;
   terms_version: string;
@@ -200,7 +209,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   return { status: "payment" as const };
 }
 
-export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian" }) {
+export async function beginCheckout(input: { userId: string; kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; origin: string; payer?: "learner" | "guardian"; provider?: "flutterwave"; customerPhone?: string }) {
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
@@ -212,16 +221,11 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const settings = await readSettings();
   let net = 0;
   let description = "";
-  let subaccount = "";
   if (input.kind === "course") {
     const course = await mustCourse(input.slug ?? "");
     if (course.status !== "published" || course.price_naira <= 0) throw new AppError("That course does not need a payment.");
     net = course.price_naira;
     description = course.title;
-    if (course.instructor_id) {
-      const instructor = await mustUser(course.instructor_id);
-      subaccount = instructor.paystack_subaccount;
-    }
   } else {
     net = input.planId === "annual" ? settings.annual : settings.monthly;
     description = input.planId === "annual" ? "SkillKonnect annual subscription" : "SkillKonnect monthly subscription";
@@ -231,6 +235,10 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const shares = splitAmount(priced.net, input.kind);
   const platformShare = priced.total - shares.instructor;
   const mode = paymentsMode();
+  // Never allow a missing production credential to fall back to free simulated enrolment.
+  if (mode === "simulated" && process.env.NODE_ENV === "production") {
+    throw new AppError("Flutterwave is not configured. Please try again later.");
+  }
   await asActor(service, () =>
     sql(
       `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
@@ -244,22 +252,18 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   }
   let url = "";
   try {
-    url = await initializePaystack({
-      email: user.email,
-      amountNaira: priced.total,
-      reference,
-      callbackUrl: `${input.origin}/checkout/success?reference=${reference}`,
-      subaccount: subaccount || undefined,
-      metadata: { userId: user.id, kind: input.kind, slug: input.slug ?? "" },
-    });
-  } catch (error) {
-    throw new AppError(error instanceof Error ? error.message : "Payment could not start.");
-  }
+    if (mode === "flutterwave") {
+      url = await initializeFlutterwave({ email: user.email, name: user.name, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference });
+    }
+  } catch (error) { throw new AppError(error instanceof Error ? error.message : "Payment could not start."); }
   return { mode, reference, url };
 }
 
 export async function fulfilPayment(reference: string) {
-  const rows = await asActor(service, () =>
+  // Claim payment and grant its entitlement in one database statement. If
+  // enrolment or subscription creation fails, PostgreSQL rolls the payment
+  // status and instructor earnings back together so a provider retry can heal it.
+  const claimed = await asActor(service, () =>
     sql<{
       id: string;
       user_id: string;
@@ -271,21 +275,48 @@ export async function fulfilPayment(reference: string) {
       amount_naira: number;
       net_naira: number;
       vat_naira: number;
-    }>("select * from payments where reference = $1", [reference]),
+      instructor_share: number;
+    }>(
+      `with claimed as (
+         update payments set status = 'paid' where reference = $1 and status = 'pending' returning *
+       ),
+       earned as (
+         insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira)
+         select $2, p.id, c.instructor_id, p.course_slug, p.instructor_share
+         from claimed p join courses c on c.slug = p.course_slug
+         where p.kind = 'course' and p.mode = 'flutterwave' and c.instructor_id is not null and p.instructor_share > 0
+         on conflict (payment_id) do nothing
+         returning id
+       ),
+       enrolled as (
+         insert into enrolments (id, user_id, course_slug, access, status)
+         select $3, p.user_id, p.course_slug, 'purchase', 'active'
+         from claimed p where p.kind = 'course' and p.course_slug is not null
+         on conflict (user_id, course_slug) do update
+           set access = excluded.access, status = 'active', started_on = now()
+         returning id
+       ),
+       expired as (
+         update subscriptions s set status = 'expired'
+         from claimed p
+         where p.kind = 'subscription' and s.user_id = p.user_id
+           and s.status in ('active', 'cancels_at_period_end')
+         returning s.id
+       ),
+       subscribed as (
+         insert into subscriptions (id, user_id, plan_id, status, renews_on)
+         select $4, p.user_id, p.plan_id, 'active',
+           now() + case when p.plan_id = 'annual' then interval '12 months' else interval '1 month' end
+         from claimed p where p.kind = 'subscription' and p.plan_id is not null
+         returning id
+       )
+       select * from claimed`,
+      [reference, nid(), nid(), nid()],
+    ),
   );
-  const payment = rows[0];
-  if (!payment || payment.status === "paid") return;
-  await asActor(service, () => sql("update payments set status = 'paid' where reference = $1 and status = 'pending'", [reference]));
+  const payment = claimed[0];
+  if (!payment) return;
   const user = await mustUser(payment.user_id);
-  if (payment.kind === "course" && payment.course_slug) await writeEnrolment(user.id, payment.course_slug, "purchase");
-  if (payment.kind === "subscription" && payment.plan_id) {
-    const renews = new Date();
-    renews.setUTCMonth(renews.getUTCMonth() + (payment.plan_id === "annual" ? 12 : 1));
-    await asActor(service, () => sql("update subscriptions set status = 'expired' where user_id = $1 and status in ('active', 'cancels_at_period_end')", [user.id]));
-    await asActor(service, () =>
-      sql("insert into subscriptions (id, user_id, plan_id, status, renews_on) values ($1,$2,$3,'active',$4)", [nid(), user.id, payment.plan_id, renews.toISOString()]),
-    );
-  }
   const net = Number(payment.net_naira || payment.amount_naira);
   const vat = Number(payment.vat_naira || 0);
   const total = Number(payment.amount_naira);
@@ -301,6 +332,43 @@ export async function applyPaystackEvent(raw: string, signature: string | null) 
   if (!verifyPaystackSignature(raw, signature)) throw new AppError("The payment signature did not match.");
   const event = JSON.parse(raw) as { event?: string; data?: { reference?: string } };
   if (event.event === "charge.success" && event.data?.reference) await fulfilPayment(event.data.reference);
+}
+
+export async function applyFlutterwaveEvent(raw: string, signature: string | null) {
+  if (!verifyFlutterwaveSignature(signature)) throw new AppError("The Flutterwave webhook signature did not match.");
+  const event = JSON.parse(raw) as { event?: string; data?: { id?: number | string; tx_ref?: string; reference?: string; amount?: number; currency?: string; status?: string } };
+  if (event.event === "transfer.completed") { await applyFlutterwaveTransferEvent(event); return; }
+  const data = event.data;
+  if (event.event !== "charge.completed" || data?.status !== "successful" || !data.id || !data.tx_ref) return;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [data.tx_ref]));
+  const payment = rows[0];
+  if (!payment || payment.mode !== "flutterwave" || data.currency !== "NGN" || Number(data.amount) < Number(payment.amount_naira)) return;
+  if (await verifyFlutterwaveTransaction(String(data.id), data.tx_ref, Number(payment.amount_naira))) await fulfilPayment(data.tx_ref);
+}
+
+export async function applyPayScrowEvent(raw: Buffer, timestamp: string | null, signature: string | null) {
+  if (!verifyPayScrowSignature(raw, timestamp, signature)) throw new AppError("The PayScrow webhook signature did not match.");
+  const event = JSON.parse(raw.toString("utf8")) as { transactionNumber?: string; externalReference?: string; paymentStatus?: string; escrowStatus?: string; amountPaid?: string; currency?: string };
+  if (event.paymentStatus !== "Paid" || event.escrowStatus !== "InEscrow" || !event.externalReference) return;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string; provider_reference: string }>("select amount_naira, mode, provider_reference from payments where reference = $1", [event.externalReference]));
+  const payment = rows[0];
+  if (!payment || payment.mode !== "payscrow" || payment.provider_reference !== event.transactionNumber || event.currency !== "NGN" || Number(event.amountPaid) < Number(payment.amount_naira)) return;
+  await fulfilPayment(event.externalReference);
+}
+
+export async function confirmPaymentReturn(reference: string, transactionId = ""): Promise<boolean> {
+  if (!reference) return false;
+  const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string; status: string; provider_reference: string }>("select amount_naira, mode, status, provider_reference from payments where reference = $1", [reference]));
+  const payment = rows[0];
+  if (!payment) return false;
+  if (payment.status === "paid") return true;
+  if (payment.mode === "flutterwave" && transactionId) {
+    const valid = await verifyFlutterwaveTransaction(transactionId, reference, Number(payment.amount_naira));
+    if (valid) await fulfilPayment(reference);
+    return valid;
+  }
+  if (payment.mode === "payscrow" || payment.mode === "paystack") return false;
+  return false;
 }
 
 export async function recordRefund(actorId: string, paymentId: string, billingError = false) {
@@ -325,6 +393,7 @@ export async function recordRefund(actorId: string, paymentId: string, billingEr
   if (!decision.ok) throw new AppError(decision.reason);
   const refundTotal = Number(payment.amount_naira);
   if (payment.mode === "paystack") await refundPaystack(String(payment.reference));
+  else if (payment.mode === "flutterwave" || payment.mode === "payscrow") throw new AppError("This provider refund must be completed and reconciled with the provider before recording it in SkillKonnect.");
   await asActor(service, () => sql("update payments set status = 'refunded', refund_reason = $2 where id = $1", [paymentId, decision.reason]));
   const payer = await asActor(service, () => sql<{ email: string }>("select email from users where id = $1", [payment.user_id]));
   if (payer[0]) {
@@ -698,12 +767,34 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
-  await asActor(service, () =>
-    sql("update users set name = $2, location = $3, bio = $4, paystack_subaccount = $5, portfolio_public = $6 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.subaccount.trim(), input.portfolioPublic]),
-  );
+  const bankCode = input.payoutBankCode.trim();
+  const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
+  let branchCode = input.payoutBranchCode.trim();
+  let accountName = "";
+  let verifiedAt: string | null = null;
+  if (bankCode || accountNumber) {
+    if (!/^\d{3,8}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) throw new AppError("Enter a valid Flutterwave bank code and 10-digit Nigerian account number.");
+    const rows = await asActor(service, () => sql<{ role: string }>("select role from users where id = $1", [userId]));
+    if (rows[0]?.role !== "instructor" && rows[0]?.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
+    const selectedBank = (await listFlutterwaveBanks()).find((bank) => bank.code === bankCode);
+    if (!selectedBank) throw new AppError("Select a bank supported by Flutterwave.");
+    if (selectedBank.hasBranches) {
+      if (!branchCode) throw new AppError("Select the branch for this bank.");
+      const branches = await listFlutterwaveBranches(selectedBank.id);
+      if (!branches.some((branch) => branch.code === branchCode)) throw new AppError("Select a valid branch for this bank.");
+    } else {
+      branchCode = "";
+    }
+    accountName = await resolveFlutterwaveAccount(bankCode, accountNumber);
+    verifiedAt = new Date().toISOString();
+  } else {
+    branchCode = "";
+  }
+  await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9, payout_branch_code = $10 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode]));
+  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt), payoutBranchCode: branchCode };
 }
 
 export async function changePassword(userId: string, current: string, next: string) {
@@ -772,6 +863,7 @@ async function maybeCertify(userId: string, slug: string) {
     ),
   );
   await asActor(service, () => sql("update enrolments set status = 'completed' where user_id = $1 and course_slug = $2 and status = 'active'", [userId, slug]));
+  await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.course_slug = $2 and e.status = 'pending' and e.payment_id in (select p.id from payments p where p.user_id = $1 and p.course_slug = $2 and p.status = 'paid')", [userId, slug]));
   await sendEmail({
     to: user.email,
     subject: `Your certificate for ${course.title}`,

@@ -8,7 +8,7 @@ import { useDemo } from "@/lib/demo-store";
 import { formatDate, formatWhen, naira } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function accessBadges(enrolment: { access: string; cohortId?: string }, priceNaira: number) {
   const badges: { label: string; tone: string }[] = [];
@@ -298,7 +298,7 @@ export function Payments() {
               <p>
                 {item.amountNaira === 0 ? "Free" : naira(item.amountNaira)} · {item.status} · {item.reference}
               </p>
-              <p className="hint">{formatDate(item.date)} · {item.mode === "simulated" ? "Simulated payment. No money moved." : "Paystack"}</p>
+              <p className="hint">{formatDate(item.date)} · {item.mode === "simulated" ? "Simulated payment. No money moved." : "Flutterwave"}</p>
             </article>
           ))}
         </section>
@@ -311,6 +311,22 @@ export function Payments() {
 export function Profile() {
   const demo = useDemo();
   const [profile, setProfile] = useState(demo.profile);
+  const [banks, setBanks] = useState<Array<{ id: string; code: string; name: string; hasBranches: boolean }>>([]);
+  const [branches, setBranches] = useState<Array<{ code: string; name: string }>>([]);
+  useEffect(() => {
+    let active = true;
+    void demo.getFlutterwaveBanks().then((result) => { if (active && result.ok) setBanks(result.banks); });
+    return () => { active = false; };
+  }, [demo]);
+  const selectedBank = banks.find((bank) => bank.code === profile.payoutBankCode);
+  useEffect(() => {
+    let active = true;
+    if (!selectedBank?.hasBranches) return () => { active = false; };
+    void demo.getFlutterwaveBranches(selectedBank.id).then((result) => {
+      if (active && result.ok) setBranches(result.branches);
+    });
+    return () => { active = false; };
+  }, [demo, selectedBank?.id, selectedBank?.hasBranches]);
   const [saved, setSaved] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
@@ -320,8 +336,8 @@ export function Profile() {
         className="card stack max-w-xl"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, subaccount: profile.subaccount, portfolioPublic: profile.portfolioPublic });
-          setSaved(result.ok ? "Profile saved." : result.error);
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode });
+          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode }); setSaved("Profile saved."); } else setSaved(result.error);
         }}
       >
         <label className="field">
@@ -337,14 +353,42 @@ export function Profile() {
           <span>Short bio</span>
           <textarea value={profile.bio} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} />
         </label>
+        {demo.realRole === "instructor" ? (
+          <section className="card stack">
+            <h2>Instructor payout bank account</h2>
+            <p className="hint">Flutterwave verifies this Nigerian bank account before it can receive your 70% course earnings. Your bank details are not shown publicly.</p>
+            <label className="field">
+              <span>Bank</span>
+              {banks.length > 0 ? (
+                <select value={profile.payoutBankCode} onChange={(event) => { setBranches([]); setProfile({ ...profile, payoutBankCode: event.target.value, payoutBranchCode: "" }); }} required>
+                  <option value="">Choose your bank</option>
+                  {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}{bank.hasBranches ? " · branch required" : ""}</option>)}
+                </select>
+              ) : (
+                <p className="hint">Flutterwave bank list is unavailable. Please try again later or contact support.</p>
+              )}
+            </label>
+            {selectedBank?.hasBranches ? (
+              <label className="field">
+                <span>Bank branch</span>
+                {branches.length > 0 ? (
+                  <select value={profile.payoutBranchCode} onChange={(event) => setProfile({ ...profile, payoutBranchCode: event.target.value })} required>
+                    <option value="">Choose your branch</option>
+                    {branches.map((branch) => <option key={branch.code} value={branch.code}>{branch.name}</option>)}
+                  </select>
+                ) : <p className="hint">Loading available branches…</p>}
+              </label>
+            ) : null}
+            <label className="field">
+              <span>10-digit account number</span>
+              <input inputMode="numeric" maxLength={10} value={profile.payoutAccountNumber} onChange={(event) => setProfile({ ...profile, payoutAccountNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="Bank account number" />
+            </label>
+            {profile.payoutAccountName ? <p>Verified account name: <strong>{profile.payoutAccountName}</strong> {profile.payoutAccountVerified ? "· Verified" : ""}</p> : null}
+          </section>
+        ) : null}
         <label className="flex min-h-11 items-start gap-3">
           <input className="mt-1 h-5 w-5" type="checkbox" checked={profile.portfolioPublic} onChange={(event) => setProfile({ ...profile, portfolioPublic: event.target.checked })} />
           <span>Show my portfolio page. It stays off until you turn it on.</span>
-        </label>
-        <label className="field">
-          <span>Paystack subaccount code</span>
-          <input value={profile.subaccount} onChange={(event) => setProfile({ ...profile, subaccount: event.target.value })} placeholder="ACCT_..." />
-          <span className="hint">Instructors only. Create the subaccount in Paystack with a 30% charge so SkillKonnect keeps 30%.</span>
         </label>
         <button className="btn btn-primary" type="submit">
           Save profile

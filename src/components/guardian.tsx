@@ -76,7 +76,7 @@ export function GuardianPay() {
             window.location.assign(result.url);
           }}
         >
-          {busy ? "Please wait" : demo.paymentsMode === "paystack" ? "Continue to Paystack" : "Record a simulated payment"}
+          {busy ? "Please wait" : demo.paymentsMode === "flutterwave" ? "Continue to Flutterwave" : "Record a simulated payment"}
         </button>
       </div>
     </div>

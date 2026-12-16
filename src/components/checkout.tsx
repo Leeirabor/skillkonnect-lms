@@ -19,7 +19,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const simulated = demo.paymentsMode !== "paystack";
+    const simulated = demo.paymentsMode === "simulated";
   const waiting = demo.viewer.gate === "pending";
 
   if (!isSub && !course) {
@@ -52,6 +52,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
       kind: isSub ? "subscription" : "course",
       slug: course?.slug,
       planId: isSub ? (chosen?.id === "annual" ? "annual" : "monthly") : undefined,
+      provider: "flutterwave",
     });
     setBusy(false);
     if (!result.ok) {
@@ -67,9 +68,9 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
       <p className="lede mt-2">
         {simulated
           ? "Simulated payment. No card number is collected and no money moves. A successful simulation records the enrolment so you can keep testing."
-          : "You will continue to Paystack to pay. No card number is collected on this page."}
+          : "Choose a payment provider. Your payment is verified by the provider before course access is granted."}
       </p>
-      {simulated ? <p className="notice mt-4">Simulated mode. Add a Paystack secret key to take a real test payment.</p> : null}
+      {simulated ? <p className="notice mt-4">No payment provider credentials are configured. Live checkout is unavailable.</p> : null}
       <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <section className="card stack">
           <h2>Order summary</h2>
@@ -106,7 +107,8 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
           ) : null}
         </section>
         <section className="card stack">
-          <h2>{simulated ? "Simulated checkout" : "Pay with Paystack"}</h2>
+          <h2>Payment method</h2>
+          <p className="hint">Secure payment through Flutterwave. Your payment is verified before course access is granted.</p>
           {!demo.signedIn ? <p>Log in before you pay.</p> : <p>Paying as {demo.profile.name}.</p>}
           {notice ? <p className="notice" role="status">{notice}</p> : null}
           {error ? (
@@ -114,8 +116,8 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn} onClick={() => void pay()}>
-            {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Record a simulated payment" : "Continue to Paystack"}
+          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated} onClick={() => void pay()}>
+            {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Payments unavailable" : "Continue to Flutterwave"}
           </button>
           <Link className="btn btn-secondary" href="/catalogue">
             Back

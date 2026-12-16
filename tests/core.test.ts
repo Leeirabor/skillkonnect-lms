@@ -4,11 +4,14 @@ import test from "node:test";
 import { asActor, resetDatabaseForTests, sql } from "../src/lib/db.ts";
 import { daysLate, latePenalty, recordedGrade, refundDecision, scoreQuiz, vatOf, type QuizQuestion } from "../src/server/rules.ts";
 import { resetSeedForTests } from "../src/server/seed.ts";
+import { applyFlutterwaveTransferEvent, createInstructorPayout, refreshInstructorPayout } from "../src/server/payouts.ts";
 import {
   applyPaystackEvent,
+  applyFlutterwaveEvent,
   applyToTeach,
   beginCheckout,
   confirmGuardian,
+  confirmPaymentReturn,
   createCourse,
   createFirstAdmin,
   enrolInCourse,
@@ -129,6 +132,204 @@ test("signup, enrolment, quiz, late work, certificate and payment webhook", asyn
   delete process.env.PAYSTACK_SECRET_KEY;
 });
 
+test("Flutterwave checkout verifies the provider transaction and fulfils only once", async () => {
+  await fresh();
+  const originalFetch = globalThis.fetch;
+  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
+  try {
+    await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+    const admin = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
+    const account = await registerAccount({
+      name: "Flutterwave Learner",
+      email: "flutterwave-learner@example.com",
+      password: "Student1",
+      consent: true,
+      dateOfBirth: "2000-04-01",
+      userAgent: "test",
+      origin: "http://localhost",
+      ip: "203.0.113.44",
+    });
+    const token = new URL(account.verifyUrl!).searchParams.get("token")!;
+    await verifyEmailToken(token);
+    const learners = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'flutterwave-learner@example.com'"));
+    const courseSlug = await createCourse(admin[0]!.id, {
+      title: "Flutterwave test course",
+      summary: "A course used to verify hosted payment checkout.",
+      category: "IT support",
+      priceNaira: 7500,
+      subscriptionEligible: false,
+      publish: true,
+    });
+    let expectedAmount = 0;
+    let expectedReference = "";
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v3/payments")) {
+        return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/test" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/123456/verify")) {
+        return new Response(JSON.stringify({
+          status: "success",
+          data: { status: "successful", tx_ref: expectedReference, currency: "NGN", amount: expectedAmount },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "error", data: null }), { status: 404 });
+    };
+    const checkout = await beginCheckout({ userId: learners[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
+    assert.equal(checkout.mode, "flutterwave");
+    assert.equal(checkout.url, "https://checkout.flutterwave.com/test");
+    expectedReference = checkout.reference;
+    const pending = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [expectedReference]));
+    expectedAmount = Number(pending[0]!.amount_naira);
+    assert.equal(pending[0]!.mode, "flutterwave");
+    const payload = JSON.stringify({
+      event: "charge.completed",
+      data: { id: 123456, tx_ref: expectedReference, status: "successful", currency: "NGN", amount: expectedAmount },
+    });
+    await assert.rejects(() => applyFlutterwaveEvent(payload, "incorrect-hash"));
+    assert.equal(await confirmPaymentReturn(expectedReference, "123456"), true);
+    await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
+    await applyFlutterwaveEvent(payload, "test_flutterwave_webhook_hash");
+    const paid = await asActor(service, () => sql<{ status: string }>("select status from payments where reference = $1", [expectedReference]));
+    assert.equal(paid[0]!.status, "paid");
+    const enrolments = await asActor(service, () => sql<{ id: string }>("select id from enrolments where user_id = $1 and course_slug = $2", [learners[0]!.id, courseSlug]));
+    assert.equal(enrolments.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.FLW_SECRET_KEY;
+    delete process.env.FLW_SECRET_HASH;
+  }
+});
+
+
+test("Flutterwave instructor payout waits for admin approval and records transfer completion", async () => {
+  await fresh();
+  const originalFetch = globalThis.fetch;
+  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
+  try {
+    await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+    const admin = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
+    const instructor = await registerAccount({
+      name: "Course Instructor", email: "instructor@example.com", password: "Instructor1",
+      consent: true, dateOfBirth: "1990-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.55",
+    });
+    const verifyToken = new URL(instructor.verifyUrl!).searchParams.get("token")!;
+    await verifyEmailToken(verifyToken);
+    const instructorRows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'instructor@example.com'"));
+    const instructorId = instructorRows[0]!.id;
+    await asActor(service, () => sql(
+      "update users set role = 'instructor', payout_bank_code = '044', payout_account_number = '0123456789', payout_account_name = 'Course Instructor', payout_account_verified_at = now() where id = $1",
+      [instructorId],
+    ));
+    const learner = await registerAccount({
+      name: "Payout Learner", email: "payout-learner@example.com", password: "Learner123",
+      consent: true, dateOfBirth: "1995-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.56",
+    });
+    const learnerToken = new URL(learner.verifyUrl!).searchParams.get("token")!;
+    await verifyEmailToken(learnerToken);
+    const learnerRows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'payout-learner@example.com'"));
+    const courseSlug = await createCourse(admin[0]!.id, {
+      title: "Payout test course", summary: "Course for payout test.", category: "IT support",
+      priceNaira: 7500, subscriptionEligible: false, publish: true,
+    });
+    await asActor(service, () => sql("update courses set instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
+    let transferReference = "";
+    let paymentReference = "";
+    let paymentAmount = 0;
+    let providerTransferStatus = "NEW";
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v3/banks/NG")) {
+        return new Response(JSON.stringify({ status: "success", data: [{ id: 191, code: "044", name: "Access Bank", has_branches: false }] }), { status: 200 });
+      }
+      if (url.endsWith("/v3/accounts/resolve")) {
+        return new Response(JSON.stringify({ status: "success", data: { account_name: "Course Instructor", account_number: "0123456789" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transfers/fee")) {
+        return new Response(JSON.stringify({ status: "success", data: [{ currency: "NGN", fee: 10 }] }), { status: 200 });
+      }
+      if (url.endsWith("/v3/transfers")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { reference: string; amount: number };
+        transferReference = body.reference;
+        assert.equal(body.amount, 5240);
+        return new Response(JSON.stringify({ status: "success", data: { id: 987654, status: "NEW", fee: 10 } }), { status: 200 });
+      }
+      if (url.endsWith("/v3/transfers/987654")) {
+        return new Response(JSON.stringify({ status: "success", data: { id: 987654, reference: transferReference, status: providerTransferStatus, fee: 10 } }), { status: 200 });
+      }
+      if (url.endsWith("/v3/payments")) {
+        return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/123456/verify")) {
+        return new Response(JSON.stringify({
+          status: "success",
+          data: { status: "successful", tx_ref: paymentReference, currency: "NGN", amount: paymentAmount },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "error", message: "Unexpected request" }), { status: 404 });
+    };
+    const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
+    paymentReference = checkout.reference;
+    const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number }>("select id, amount_naira from payments where reference = $1", [paymentReference]));
+    paymentAmount = Number(paymentRows[0]!.amount_naira);
+    const chargeEvent = JSON.stringify({
+      event: "charge.completed",
+      data: { id: 123456, tx_ref: paymentReference, status: "successful", currency: "NGN", amount: paymentAmount },
+    });
+    await applyFlutterwaveEvent(chargeEvent, "test_flutterwave_webhook_hash");
+    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string }>(
+      "select id, amount_naira, status from instructor_earnings where payment_id = $1",
+      [paymentRows[0]!.id],
+    ));
+    assert.equal(earnedRows.length, 1);
+    assert.equal(Number(earnedRows[0]!.amount_naira), 5250);
+    assert.equal(earnedRows[0]!.status, "pending");
+    await asActor(service, () => sql("update instructor_earnings set eligible_on = now() - interval '1 day' where id = $1", [earnedRows[0]!.id]));
+    const initiated = await createInstructorPayout(admin[0]!.id, instructorId, "http://localhost/api/flutterwave/webhook");
+    assert.equal(initiated.status, "processing");
+    assert.equal(initiated.amount, 5240);
+    assert.ok(transferReference.startsWith("SKP-"));
+    const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
+    assert.equal(processing[0]!.status, "processing");
+    const payoutRows = await asActor(service, () => sql<{ id: string; transfer_id: string; transfer_reference: string }>("select id, transfer_id, transfer_reference from instructor_payouts where transfer_reference = $1", [transferReference]));
+    assert.equal(payoutRows.length, 1);
+    assert.equal(payoutRows[0]!.transfer_id, "987654");
+    assert.equal(payoutRows[0]!.transfer_reference, transferReference);
+    assert.equal(await refreshInstructorPayout(admin[0]!.id, payoutRows[0]!.id), "PROCESSING");
+    const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
+    assert.equal(afterPendingRefresh[0]!.status, "processing");
+    providerTransferStatus = "SUCCESSFUL";
+    assert.equal(await applyFlutterwaveTransferEvent({
+      event: "transfer.completed",
+      data: { id: 987654, reference: transferReference, status: "SUCCESSFUL" },
+    }), true);
+    const completed = await asActor(service, () => sql<{ payout_status: string; earning_status: string }>(
+      "select p.status as payout_status, e.status as earning_status from instructor_payouts p join instructor_earnings e on e.payout_id = p.id where p.transfer_reference = $1",
+      [transferReference],
+    ));
+    assert.equal(completed[0]!.payout_status, "paid");
+    assert.equal(completed[0]!.earning_status, "paid");
+    // A delayed failure notification must not reverse a confirmed payout or
+    // release its earnings for a second transfer.
+    await applyFlutterwaveEvent(JSON.stringify({
+      event: "transfer.completed",
+      data: { id: 987654, reference: transferReference, status: "FAILED" },
+    }), "test_flutterwave_webhook_hash");
+    const afterDelayedFailure = await asActor(service, () => sql<{ payout_status: string; earning_status: string }>(
+      "select p.status as payout_status, e.status as earning_status from instructor_payouts p join instructor_earnings e on e.payout_id = p.id where p.transfer_reference = $1",
+      [transferReference],
+    ));
+    assert.equal(afterDelayedFailure[0]!.payout_status, "paid");
+    assert.equal(afterDelayedFailure[0]!.earning_status, "paid");
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.FLW_SECRET_KEY;
+    delete process.env.FLW_SECRET_HASH;
+  }
+});
+
 test("guardian wait, VAT, quiz lock, resubmissions and certificate status", async () => {
   await fresh();
   assert.equal(vatOf(2000, 7.5, true).total, 2150);
@@ -157,7 +358,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   await verifyEmailToken(new URL(teen.verifyUrl!).searchParams.get("token")!);
   const teens = await asActor(service, () => sql<{ id: string; terms_version: string; terms_accepted_at: string }>("select id, terms_version, terms_accepted_at from users where email = 'teen@example.com'"));
   const teenId = teens[0]!.id;
-  assert.equal(teens[0]!.terms_version, "0.2");
+  assert.equal(teens[0]!.terms_version, "0.3");
   assert.ok(teens[0]!.terms_accepted_at);
   await assert.rejects(() => enrolInCourse(teenId, "it-support-helpdesk", "http://localhost"));
   await assert.rejects(() => beginCheckout({ userId: teenId, kind: "subscription", planId: "monthly", origin: "http://localhost" }));
@@ -171,7 +372,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   await assert.rejects(() => applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", false));
   await applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", true);
   const application = await asActor(service, () => sql<{ terms_version: string; terms_accepted_at: string }>("select terms_version, terms_accepted_at from applications where user_id = $1", [teenId]));
-  assert.equal(application[0]!.terms_version, "0.2");
+  assert.equal(application[0]!.terms_version, "0.3");
   assert.ok(application[0]!.terms_accepted_at);
 
   await registerAccount({
