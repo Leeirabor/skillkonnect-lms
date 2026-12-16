@@ -28,7 +28,7 @@ The active checkout provider is Flutterwave only. Checkout creates a hosted paym
 
 `https://YOUR-DOMAIN/checkout/success?reference=...`
 
-Configure this webhook in Flutterwave Dashboard:
+Configure this webhook in Flutterwave Dashboard and subscribe it to both `charge.completed` and `transfer.completed` events:
 
 `https://YOUR-DOMAIN/api/flutterwave/webhook`
 
