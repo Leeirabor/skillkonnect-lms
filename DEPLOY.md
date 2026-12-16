@@ -64,7 +64,7 @@ There is no escrow and no automatic split at checkout. Course payments first set
 
 After a learner earns a course-completion certificate, the instructor's share becomes eligible seven days later. An administrator can approve a payout when the instructor's eligible balance reaches at least ₦5,000. The Flutterwave bank-transfer fee is deducted from the instructor's share.
 
-Configure and test Flutterwave bank transfers using test credentials before any live payout. The Flutterwave account must have transfer permissions enabled and any required IP allowlisting configured. Subscribe the webhook to both `charge.completed` and `transfer.completed` events; both are handled at the same `/api/flutterwave/webhook` endpoint. Transfers with uncertain outcomes are held for manual reconciliation; check the Flutterwave Dashboard before retrying to avoid duplicate payments.
+Configure and test Flutterwave bank transfers using test credentials before any live payout. The Flutterwave account must have transfer permissions enabled and the Render service's outbound IP ranges allowlisted. Render's default ranges are shared; if Flutterwave requires dedicated IPs, Render Dedicated IPs require a Pro workspace or you must use another static-egress solution. Subscribe the webhook to both `charge.completed` and `transfer.completed` events; both are handled at the same `/api/flutterwave/webhook` endpoint. Transfers with uncertain outcomes are held for manual reconciliation; check the Flutterwave Dashboard before retrying to avoid duplicate payments.
 
 ## Launch checklist
 
