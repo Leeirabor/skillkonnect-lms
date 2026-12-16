@@ -240,6 +240,9 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     let paymentAmount = 0;
     globalThis.fetch = async (input, init) => {
       const url = String(input);
+      if (url.endsWith("/v3/banks/NG")) {
+        return new Response(JSON.stringify({ status: "success", data: [{ id: 191, code: "044", name: "Access Bank", has_branches: false }] }), { status: 200 });
+      }
       if (url.endsWith("/v3/accounts/resolve")) {
         return new Response(JSON.stringify({ status: "success", data: { account_name: "Course Instructor", account_number: "0123456789" } }), { status: 200 });
       }
