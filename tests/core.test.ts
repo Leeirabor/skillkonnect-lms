@@ -293,7 +293,10 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     assert.ok(transferReference.startsWith("SKP-"));
     const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(processing[0]!.status, "processing");
-    const payoutRows = await asActor(service, () => sql<{ id: string }>("select id from instructor_payouts where transfer_reference = $1", [transferReference]));
+    const payoutRows = await asActor(service, () => sql<{ id: string; transfer_id: string; transfer_reference: string }>("select id, transfer_id, transfer_reference from instructor_payouts where transfer_reference = $1", [transferReference]));
+    assert.equal(payoutRows.length, 1);
+    assert.equal(payoutRows[0]!.transfer_id, "987654");
+    assert.equal(payoutRows[0]!.transfer_reference, transferReference);
     assert.equal(await refreshInstructorPayout(admin[0]!.id, payoutRows[0]!.id), "PROCESSING");
     const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(afterPendingRefresh[0]!.status, "processing");
