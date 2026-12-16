@@ -20,6 +20,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [provider, setProvider] = useState<"flutterwave" | "payscrow">(demo.paymentsMode === "payscrow" ? "payscrow" : "flutterwave");
+  const [customerPhone, setCustomerPhone] = useState("");
   const simulated = demo.paymentsMode === "simulated";
   const waiting = demo.viewer.gate === "pending";
 
@@ -54,6 +55,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
       slug: course?.slug,
       planId: isSub ? (chosen?.id === "annual" ? "annual" : "monthly") : undefined,
       provider,
+      customerPhone,
     });
     setBusy(false);
     if (!result.ok) {
@@ -111,6 +113,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
           <h2>Payment method</h2>
           <label className="field"><span>Choose provider</span><select value={provider} onChange={(event) => setProvider(event.target.value as "flutterwave" | "payscrow")}><option value="flutterwave">Flutterwave</option><option value="payscrow">PayScrow (escrow)</option></select></label>
           <p className="hint">{provider === "payscrow" ? "Funds are held in escrow until delivery is reviewed and released. PayScrow requires broker, merchant and customer contact details." : "Secure payment through Flutterwave."}</p>
+          {provider === "payscrow" ? <label className="field"><span>Your phone number</span><input type="tel" autoComplete="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="e.g. 08012345678" required /></label> : null}
           {!demo.signedIn ? <p>Log in before you pay.</p> : <p>Paying as {demo.profile.name}.</p>}
           {notice ? <p className="notice" role="status">{notice}</p> : null}
           {error ? (
@@ -118,7 +121,7 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
               {error}
             </p>
           ) : null}
-          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated} onClick={() => void pay()}>
+          <button type="button" className="btn btn-primary" disabled={busy || !demo.signedIn || simulated || (provider === "payscrow" && customerPhone.replace(/\\D/g, "").length < 7)} onClick={() => void pay()}>
             {busy ? "Please wait" : waiting ? "Email a payment link to my guardian" : simulated ? "Payments unavailable" : provider === "payscrow" ? "Continue to PayScrow escrow" : "Continue to Flutterwave"}
           </button>
           <Link className="btn btn-secondary" href="/catalogue">
