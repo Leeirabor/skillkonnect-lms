@@ -254,20 +254,6 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
 }
 
 export async function fulfilPayment(reference: string) {
-  const rows = await asActor(service, () =>
-    sql<{
-      id: string;
-      user_id: string;
-      status: string;
-      kind: "course" | "subscription";
-      course_slug: string | null;
-      plan_id: string | null;
-      description: string;
-      amount_naira: number;
-      net_naira: number;
-      vat_naira: number;
-    }>("select * from payments where reference = $1", [reference]),
-  );
   // Claim the pending payment atomically. Webhooks and the browser return can
   // arrive together, so only the request that changes pending -> paid may fulfil it.
   const claimed = await asActor(service, () =>
