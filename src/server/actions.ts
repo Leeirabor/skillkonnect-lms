@@ -281,9 +281,9 @@ export async function questionAction(quizId: string, prompt: string, kind: "mult
   }
 }
 
-export async function taskAction(slug: string, title: string, instructions: string, dueDays: number) {
+export async function taskAction(slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
   try {
-    await addAssignmentTask((await viewer()).id, slug, title, instructions, dueDays);
+    await addAssignmentTask((await viewer()).id, slug, title, instructions, dueDays, moduleId, kind);
     return { ok: true as const };
   } catch (error) {
     return fail(error);
