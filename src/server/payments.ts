@@ -98,7 +98,7 @@ export async function initializePayScrow(input: {
       customerEmailAddress: input.customerEmail,
       customerPhoneNo: input.customerPhone,
       currencyCode: "NGN",
-      merchantChargePercentage: 50,
+      merchantChargePercentage: 100,
       returnUrl: input.returnUrl,
       webhookNotificationUrl: input.webhookUrl,
       items: [{ name: input.description, description: input.description, quantity: 1, price: input.amountNaira }],
