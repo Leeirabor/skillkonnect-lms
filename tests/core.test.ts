@@ -4,7 +4,7 @@ import test from "node:test";
 import { asActor, resetDatabaseForTests, sql } from "../src/lib/db.ts";
 import { daysLate, latePenalty, recordedGrade, refundDecision, scoreQuiz, vatOf, type QuizQuestion } from "../src/server/rules.ts";
 import { resetSeedForTests } from "../src/server/seed.ts";
-import { createInstructorPayout, refreshInstructorPayout } from "../src/server/payouts.ts";
+import { applyFlutterwaveTransferEvent, createInstructorPayout, refreshInstructorPayout } from "../src/server/payouts.ts";
 import {
   applyPaystackEvent,
   applyFlutterwaveEvent,
@@ -298,10 +298,10 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(afterPendingRefresh[0]!.status, "processing");
     providerTransferStatus = "SUCCESSFUL";
-    await applyFlutterwaveEvent(JSON.stringify({
+    assert.equal(await applyFlutterwaveTransferEvent({
       event: "transfer.completed",
       data: { id: 987654, reference: transferReference, status: "SUCCESSFUL" },
-    }), "test_flutterwave_webhook_hash");
+    }), true);
     const completed = await asActor(service, () => sql<{ payout_status: string; earning_status: string }>(
       "select p.status as payout_status, e.status as earning_status from instructor_payouts p join instructor_earnings e on e.payout_id = p.id where p.transfer_reference = $1",
       [transferReference],
