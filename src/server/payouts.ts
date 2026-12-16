@@ -49,14 +49,21 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
   const admin = await requireAdmin(actorId);
   const instructors = await asActor(service, () => sql<{
     id: string; name: string; role: string; payout_bank_code: string; payout_account_number: string;
-    payout_account_name: string; payout_account_verified_at: string | null;
-  }>("select id, name, role, payout_bank_code, payout_account_number, payout_account_name, payout_account_verified_at from users where id = $1", [instructorId]));
+    payout_account_name: string; payout_account_verified_at: string | null; payout_branch_code: string;
+  }>("select id, name, role, payout_bank_code, payout_account_number, payout_account_name, payout_account_verified_at, payout_branch_code from users where id = $1", [instructorId]));
   const instructor = instructors[0];
   if (!instructor || instructor.role !== "instructor") throw new Error("That account is not an approved instructor.");
   if (!instructor.payout_bank_code || !/^\d{10}$/.test(instructor.payout_account_number) || !instructor.payout_account_verified_at) {
     throw new Error("The instructor must add and verify a Nigerian bank account before payout.");
   }
 
+  const selectedBank = (await listFlutterwaveBanks()).find((bank) => bank.code === instructor.payout_bank_code);
+  if (!selectedBank) throw new Error("The instructor's bank is not available in Flutterwave. Ask them to select a supported bank again.");
+  if (selectedBank.hasBranches) {
+    if (!instructor.payout_branch_code) throw new Error("This bank requires a branch. Ask the instructor to select their bank branch.");
+    const branches = await listFlutterwaveBranches(selectedBank.id);
+    if (!branches.some((branch) => branch.code === instructor.payout_branch_code)) throw new Error("The instructor's saved bank branch is no longer valid. Ask them to select it again.");
+  }
   const currentName = await resolveFlutterwaveAccount(instructor.payout_bank_code, instructor.payout_account_number);
   if (currentName.trim().toLowerCase() !== instructor.payout_account_name.trim().toLowerCase()) {
     await asActor(service, () => sql("update users set payout_account_name = $2, payout_account_verified_at = now() where id = $1", [instructorId, currentName]));
@@ -125,6 +132,7 @@ export async function createInstructorPayout(actorId: string, instructorId: stri
       body: JSON.stringify({
         account_bank: instructor.payout_bank_code,
         account_number: instructor.payout_account_number,
+        ...(instructor.payout_branch_code ? { destination_branch_code: instructor.payout_branch_code } : {}),
         beneficiary_name: instructor.payout_account_name,
         amount: transferAmount,
         currency: "NGN",
