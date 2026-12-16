@@ -323,7 +323,8 @@ export async function manuallyReconcileInstructorPayout(actorId: string, payoutI
      ),
      earnings as (
        update instructor_earnings
-       set status = $2, payout_id = case when $2 = 'failed' then null else payout_id end
+       set status = case when $2 = 'paid' then 'paid' else 'pending' end,
+           payout_id = case when $2 = 'failed' then null else payout_id end
        where payout_id in (select id from updated)
        returning id
      )
