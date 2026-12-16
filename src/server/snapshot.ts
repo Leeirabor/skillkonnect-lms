@@ -100,7 +100,7 @@ export async function loadSnapshot() {
         `select e.instructor_id, u.name, sum(e.amount_naira)::int as available_naira
          from instructor_earnings e join users u on u.id = e.instructor_id
          join payments p on p.id = e.payment_id
-         where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid'
+         where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid' and p.mode = 'flutterwave'
          group by e.instructor_id, u.name having sum(e.amount_naira) >= 5000 order by u.name`,
       ))
     : [];
