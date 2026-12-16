@@ -60,7 +60,7 @@ export const faqs = [
     question: "What do I get if I buy a course?",
     answer: [
       "An individual purchase gives lifetime access to that course. Access remains if a subscription ends.",
-      "Outside instructors are paid by Paystack split payments: 70% to the instructor and 30% to SkillKonnect. You pay the price shown. The split is not an extra fee.",
+      "For an individual course purchase, 70% of the course price is allocated to the instructor and 30% to SkillKonnect. After the learner completes the course and receives a certificate, the instructor's share becomes eligible for admin-approved payout after 7 days. Flutterwave transfer fees are deducted from the instructor's share.",
       "Paid self-paced courses are usually between ₦5,000 and ₦15,000. An administrator sets the price.",
     ],
   },
