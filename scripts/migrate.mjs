@@ -8,7 +8,7 @@ if (files.length === 0) {
   process.exit(0);
 }
 if (url === "") {
-  if (process.env.SKIP_DATABASE_MIGRATIONS === "true") {
+  if (process.env.GITHUB_ACTIONS === "true" && process.env.SKIP_DATABASE_MIGRATIONS === "true") {
     console.log("migrate: skipped by explicit build/test configuration");
     process.exit(0);
   }
