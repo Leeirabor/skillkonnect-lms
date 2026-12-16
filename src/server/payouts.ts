@@ -190,8 +190,8 @@ export async function rejectInstructorEarnings(actorId: string, instructorId: st
   const note = reason.trim();
   if (note.length < 5) throw new Error("Enter a clear reason of at least 5 characters.");
   const rows = await asActor(service, () => sql<{ id: string }>(
-    "update instructor_earnings set status = 'rejected', rejection_reason = $3 where instructor_id = $1 and status = 'pending' and payout_id is null and eligible_on <= now() and exists (select 1 from payments p where p.id = instructor_earnings.payment_id and p.status = 'paid') returning id",
-    [instructorId, "pending", note],
+    "update instructor_earnings set status = 'rejected', rejection_reason = $2 where instructor_id = $1 and status = 'pending' and payout_id is null and eligible_on <= now() and exists (select 1 from payments p where p.id = instructor_earnings.payment_id and p.status = 'paid') returning id",
+    [instructorId, note],
   ));
   if (!rows.length) throw new Error("There is no eligible instructor balance to reject.");
   await recordAudit(admin.name, "Rejected instructor earnings", instructorId + ": " + note);
