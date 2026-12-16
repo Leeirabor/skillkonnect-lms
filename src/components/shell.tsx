@@ -13,7 +13,7 @@ const homes: Record<string, string> = {
   instructor: "/instructor",
   course_manager: "/manage",
   admin: "/admin",
-  support_officer: "/admin/support",
+  support_officer: "/support",
 };
 
 export function DemoBar() {
@@ -75,9 +75,7 @@ export function Header() {
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const account = demo.signedIn
-    ? { href: home, label: demo.role === "student" ? "Dashboard" : demo.role === "instructor" ? "Teaching" : demo.role === "admin" ? "Admin" : "Course desk" }
-    : null;
+  const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
 
   return (
     <header className="site-header">
@@ -221,7 +219,12 @@ export function Workspace({
           ["/instructor/earnings", "Earnings"],
           ["/student/profile", "Payout account"],
         ]
-      : role === "course_manager"
+      : role === "support_officer"
+        ? [
+            ["/support", "Support requests"],
+            ["/profile", "Profile"],
+          ]
+        : role === "course_manager"
         ? [
             ["/manage", "Overview"],
             ["/manage/courses", "Course approvals"],
