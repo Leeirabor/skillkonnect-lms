@@ -8,7 +8,7 @@ const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.e
 
 function fail(error: unknown) {
   if (!(error instanceof AppError)) console.error(error);
-  return { ok: false as const, error: error instanceof AppError ? error.message : "Something went wrong. Please try again." };
+  return { ok: false as const, error: error instanceof Error ? error.message : "Something went wrong. Please try again." };
 }
 
 async function origin() {
