@@ -28,5 +28,7 @@ jobs:
           SK_DB: memory
       - name: Type-check
         run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
       - name: Build application
         run: npm run build
