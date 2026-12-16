@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { createInstructorPayout, listFlutterwaveBanks, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
+import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
 import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
@@ -350,7 +350,7 @@ export async function cancelAction() {
   }
 }
 
-export async function profileAction(input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string }) {
+export async function profileAction(input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) {
   try {
     const result = await updateProfile((await viewer()).id, input);
     return { ok: true as const, ...result };
@@ -477,6 +477,15 @@ export async function flutterwaveBanksAction() {
   try {
     const banks = await listFlutterwaveBanks();
     return { ok: true as const, banks };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function flutterwaveBranchesAction(bankId: string) {
+  try {
+    const branches = await listFlutterwaveBranches(bankId);
+    return { ok: true as const, branches };
   } catch (error) {
     return fail(error);
   }
