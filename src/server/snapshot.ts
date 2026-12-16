@@ -374,6 +374,7 @@ export async function loadSnapshot() {
       payoutBankCode: user?.payout_bank_code ?? "",
       payoutAccountNumber: user?.payout_account_number ?? "",
       payoutAccountName: user?.payout_account_name ?? "",
+      payoutBranchCode: user?.payout_branch_code ?? "",
       payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },
