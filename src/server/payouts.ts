@@ -213,6 +213,7 @@ export async function refreshInstructorPayout(actorId: string, payoutId: string)
        set status = case when (select status from changed) = 'paid' then 'paid' else 'pending' end,
            payout_id = case when (select status from changed) = 'failed' then null else payout_id end
        where payout_id in (select id from changed)
+         and (select status from changed) in ('paid', 'failed')
        returning id
      )
      select id from changed`,
