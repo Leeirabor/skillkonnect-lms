@@ -607,6 +607,17 @@ export async function saveCoursePrice(actorId: string, slug: string, priceNaira:
   await audit(actor.name, "Updated price", slug);
 }
 
+export async function updateCourseModuleTitle(actorId: string, slug: string, moduleId: string, title: string) {
+  await assertCanEdit(actorId, slug);
+  const clean = title.trim();
+  if (clean.length < 2 || clean.length > 80) throw new AppError("Module title must be between 2 and 80 characters.");
+  const result = await asActor(service, () => sql(
+    "update modules set title = $3 where id = $1 and course_slug = $2 returning id",
+    [moduleId, slug, clean],
+  ));
+  if (!result.length) throw new AppError("That module was not found in this course.");
+}
+
 export async function addLessonToCourse(actorId: string, slug: string, input: { title: string; objective: string; body: string; moduleId?: string }) {
   await assertCanEdit(actorId, slug);
   if (input.title.trim().length < 3) throw new AppError("Add a lesson title.");
