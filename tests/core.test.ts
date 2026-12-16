@@ -334,7 +334,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   await verifyEmailToken(new URL(teen.verifyUrl!).searchParams.get("token")!);
   const teens = await asActor(service, () => sql<{ id: string; terms_version: string; terms_accepted_at: string }>("select id, terms_version, terms_accepted_at from users where email = 'teen@example.com'"));
   const teenId = teens[0]!.id;
-  assert.equal(teens[0]!.terms_version, "0.2");
+  assert.equal(teens[0]!.terms_version, "0.3");
   assert.ok(teens[0]!.terms_accepted_at);
   await assert.rejects(() => enrolInCourse(teenId, "it-support-helpdesk", "http://localhost"));
   await assert.rejects(() => beginCheckout({ userId: teenId, kind: "subscription", planId: "monthly", origin: "http://localhost" }));
