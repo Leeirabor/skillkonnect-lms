@@ -38,7 +38,11 @@ Use Flutterwave test credentials for initial testing. Confirm the secret key and
 
 In development, the app may show a simulated checkout when Flutterwave credentials are absent. Production checkout fails closed if the Flutterwave secret key is missing; it must never grant free access through the development simulation.
 
-Course revenue allocation in the application is 70% instructor and 30% SkillKonnect. Subscription revenue belongs to SkillKonnect. The current Flutterwave hosted-checkout implementation does not yet automatically split payouts between instructor and platform accounts; that settlement process must be configured and tested separately before instructor payouts are treated as automated.
+Course revenue allocation is 70% instructor and 30% SkillKonnect, calculated on the course price before VAT. Subscription revenue belongs entirely to SkillKonnect. Learner payments settle to SkillKonnect through Flutterwave; there is no escrow.
+
+Instructor earnings are recorded when a paid course purchase is fulfilled. They become eligible 7 days after the learner earns a course-completion certificate. Administrators can approve monthly payouts (or earlier) once an instructor's eligible balance reaches ₦5,000. The instructor must save a Nigerian bank code and 10-digit account number in their profile; Flutterwave resolves and verifies the account name. The current payout workflow quotes the Flutterwave bank-transfer fee and deducts it from the instructor's 70% share before initiating the transfer. Administrators can check transfer status from the payout screen. If a transfer request times out before its response is confirmed, the payout is held for manual review; check Flutterwave Dashboard using its reference before retrying.
+
+The Flutterwave account must be enabled and funded for transfers, and the account's transfer permissions and IP allowlisting must be configured in Flutterwave Dashboard. Use test credentials for end-to-end payment and transfer tests. Do not switch to live credentials until the complete flow has been tested and you approve launch.
 
 Each subscription period is a single checkout. Nothing renews automatically. Cancelling stops the next period. Access lasts until `renews_on`.
 
