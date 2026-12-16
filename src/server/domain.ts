@@ -3,7 +3,7 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPayScrowStatus, verifyPaystackSignature } from "@/server/payments";
 import { applyFlutterwaveTransferEvent, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
