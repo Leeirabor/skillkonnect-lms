@@ -56,7 +56,7 @@ export async function loadSnapshot() {
             : instructor
               ? "select * from enrolments where course_slug in (select slug from courses where instructor_id = $1) order by started_on desc"
               : "select * from enrolments where user_id = $1 order by started_on desc",
-          [userId],
+          staff ? [] : [userId],
         ),
       )
     : [];
@@ -76,7 +76,7 @@ export async function loadSnapshot() {
         : instructor
           ? "select s.* from submissions s join assignments a on a.id = s.assignment_id where a.course_slug in (select slug from courses where instructor_id = $1)"
           : "select * from submissions where user_id = $1",
-      [userId || "none"],
+      staff ? [] : [userId || "none"],
     ),
   );
   const attemptWork = submissionRows.length
@@ -94,7 +94,7 @@ export async function loadSnapshot() {
         : instructor
           ? "select p.* from payments p join courses c on c.slug = p.course_slug where c.instructor_id = $1 and p.kind = 'course' order by p.created_at desc"
           : "select * from payments where user_id = $1 order by created_at desc",
-      [userId || "none"],
+      staff ? [] : [userId || "none"],
     ),
   );
   const subscriptions = await asActor(service, () =>
