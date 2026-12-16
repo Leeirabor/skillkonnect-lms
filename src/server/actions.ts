@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
+import { createInstructorPayout, refreshInstructorPayout } from "@/server/payouts";
 import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
@@ -349,7 +350,7 @@ export async function cancelAction() {
   }
 }
 
-export async function profileAction(input: { name: string; location: string; bio: string; subaccount: string; portfolioPublic: boolean; payscrowBankCode: string; payscrowAccountNumber: string; payscrowAccountName: string }) {
+export async function profileAction(input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string }) {
   try {
     await updateProfile((await viewer()).id, input);
     return { ok: true as const };
@@ -434,4 +435,22 @@ export async function revokeConsentAction(id: string, note: string) {
 export async function demoRoleAction(role: string) {
   if (process.env.DEMO_MODE !== "true") return;
   (await cookies()).set("sk_demo_role", role, { ...baseCookie, maxAge: 60 * 60 * 8 });
+}
+
+export async function instructorPayoutAction(instructorId: string) {
+  try {
+    const result = await createInstructorPayout((await viewer()).id, instructorId, (await origin()) + "/api/flutterwave/webhook");
+    return { ok: true as const, ...result };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function refreshPayoutAction(payoutId: string) {
+  try {
+    const status = await refreshInstructorPayout((await viewer()).id, payoutId);
+    return { ok: true as const, status };
+  } catch (error) {
+    return fail(error);
+  }
 }
