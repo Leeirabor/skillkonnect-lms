@@ -355,11 +355,7 @@ export async function confirmPaymentReturn(reference: string, transactionId = ""
     if (valid) await fulfilPayment(reference);
     return valid;
   }
-  if (payment.mode === "payscrow" && payment.provider_reference) {
-    const status = await verifyPayScrowStatus(payment.provider_reference);
-    if (status.paid && status.inEscrow && !status.inDispute) await fulfilPayment(reference);
-    return status.paid && status.inEscrow && !status.inDispute;
-  }
+  if (payment.mode === "payscrow" || payment.mode === "paystack") return false;
   return false;
 }
 
