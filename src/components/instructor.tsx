@@ -474,6 +474,30 @@ export function Earnings() {
             <p className="font-display text-3xl">{naira(platformShare)}</p>
           </article>
         </section>
+        <section className="card stack">
+          <h2>Instructor payout status</h2>
+          <p className="hint">Payouts become eligible 7 days after a learner earns a course-completion certificate. They are processed monthly, with a ₦5,000 minimum balance.</p>
+          {demo.payouts.length === 0 ? <p>No payouts have been processed yet.</p> : null}
+          {demo.payouts.map((item) => (
+            <article key={item.id} className="border-t pt-3">
+              <p><strong>{naira(item.grossAmount)}</strong> · {item.status}</p>
+              <p className="hint">Transfer {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference}</p>
+              {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
+            </article>
+          ))}
+          <Link className="btn btn-secondary" href="/student/profile">Manage payout bank account</Link>
+        </section>
+        {demo.earnings.length > 0 ? (
+          <section className="card stack">
+            <h2>Course earnings ledger</h2>
+            {demo.earnings.map((item) => (
+              <div key={item.id} className="border-t pt-3">
+                <p><strong>{item.description}</strong> · {naira(item.amountNaira)}</p>
+                <p className="hint">{item.status} {item.eligibleOn ? "· eligible from " + formatWhen(item.eligibleOn) : "· awaiting course completion"}</p>
+              </div>
+            ))}
+          </section>
+        ) : null}
         {sales.length === 0 ? <p>No course payments yet. Free enrolments pay nothing.</p> : null}
         <ul className="stack">
           {sales.map((item) => (
@@ -483,7 +507,7 @@ export function Earnings() {
                 Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · platform {naira(item.platformShare)} · {item.status}
               </p>
               <p className="hint">
-                {item.reference} · {item.mode === "simulated" ? "Simulated. No money moved." : "Paystack"}
+                {item.reference} · {item.mode === "simulated" ? "Simulated. No money moved." : "Flutterwave"}
               </p>
             </li>
           ))}
