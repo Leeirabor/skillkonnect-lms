@@ -229,7 +229,21 @@ export async function applyFlutterwaveTransferEvent(event: { event?: string; dat
   const rows = await asActor(service, () => sql<{ id: string }>("select id from instructor_payouts where transfer_id = $1 or transfer_reference = $2", [String(event.data?.id), event.data?.reference ?? ""]));
   const payout = rows[0];
   if (!payout) return false;
-  const status = String(event.data.status ?? "").toUpperCase();
+  // Treat the webhook as a notification, not the source of truth. Confirm
+  // the transfer directly with Flutterwave before changing the earnings ledger.
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) throw new Error("Flutterwave is not configured.");
+  const response = await fetch(`https://api.flutterwave.com/v3/transfers/${encodeURIComponent(String(event.data.id))}`, {
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  const body = await response.json() as { status?: string; message?: string; data?: { id?: number | string; reference?: string; status?: string } };
+  if (!response.ok || body.status !== "success" || !body.data?.status) {
+    throw new Error(body.message || "Flutterwave could not verify the transfer notification.");
+  }
+  if (body.data.id != null && String(body.data.id) !== String(event.data.id)) return false;
+  const providerReference = String(body.data.reference ?? event.data.reference ?? "");
+  if (providerReference !== payout.transfer_reference) return false;
+  const status = String(body.data.status).toUpperCase();
   if (status !== "SUCCESSFUL" && status !== "FAILED") return true;
   const nextStatus = status === "SUCCESSFUL" ? "paid" : "failed";
   // A terminal payout cannot be downgraded by a delayed or duplicate webhook.
