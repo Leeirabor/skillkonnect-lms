@@ -298,7 +298,7 @@ export function Payments() {
               <p>
                 {item.amountNaira === 0 ? "Free" : naira(item.amountNaira)} · {item.status} · {item.reference}
               </p>
-              <p className="hint">{formatDate(item.date)} · {item.mode === "simulated" ? "Simulated payment. No money moved." : "Paystack"}</p>
+              <p className="hint">{formatDate(item.date)} · {item.mode === "simulated" ? "Simulated payment. No money moved." : "Flutterwave"}</p>
             </article>
           ))}
         </section>
@@ -320,7 +320,7 @@ export function Profile() {
         className="card stack max-w-xl"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, subaccount: profile.subaccount, portfolioPublic: profile.portfolioPublic, payscrowBankCode: profile.payscrowBankCode, payscrowAccountNumber: profile.payscrowAccountNumber, payscrowAccountName: profile.payscrowAccountName });
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber });
           setSaved(result.ok ? "Profile saved." : result.error);
         }}
       >
@@ -337,6 +337,21 @@ export function Profile() {
           <span>Short bio</span>
           <textarea value={profile.bio} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} />
         </label>
+        {demo.realRole === "instructor" ? (
+          <section className="card stack">
+            <h2>Instructor payout bank account</h2>
+            <p className="hint">Flutterwave verifies this Nigerian bank account before it can receive your 70% course earnings. Your bank details are not shown publicly.</p>
+            <label className="field">
+              <span>Flutterwave bank code</span>
+              <input inputMode="numeric" value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} placeholder="e.g. 044" />
+            </label>
+            <label className="field">
+              <span>10-digit account number</span>
+              <input inputMode="numeric" maxLength={10} value={profile.payoutAccountNumber} onChange={(event) => setProfile({ ...profile, payoutAccountNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="Bank account number" />
+            </label>
+            {profile.payoutAccountName ? <p>Verified account name: <strong>{profile.payoutAccountName}</strong> {profile.payoutAccountVerified ? "· Verified" : ""}</p> : null}
+          </section>
+        ) : null}
         <label className="flex min-h-11 items-start gap-3">
           <input className="mt-1 h-5 w-5" type="checkbox" checked={profile.portfolioPublic} onChange={(event) => setProfile({ ...profile, portfolioPublic: event.target.checked })} />
           <span>Show my portfolio page. It stays off until you turn it on.</span>
