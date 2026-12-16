@@ -8,7 +8,7 @@ import { useDemo } from "@/lib/demo-store";
 import { formatDate, formatWhen, naira } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function accessBadges(enrolment: { access: string; cohortId?: string }, priceNaira: number) {
   const badges: { label: string; tone: string }[] = [];
@@ -311,6 +311,12 @@ export function Payments() {
 export function Profile() {
   const demo = useDemo();
   const [profile, setProfile] = useState(demo.profile);
+  const [banks, setBanks] = useState<Array<{ code: string; name: string }>>([]);
+  useEffect(() => {
+    let active = true;
+    void demo.getFlutterwaveBanks().then((result) => { if (active && result.ok) setBanks(result.banks); });
+    return () => { active = false; };
+  }, [demo]);
   const [saved, setSaved] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
@@ -342,8 +348,15 @@ export function Profile() {
             <h2>Instructor payout bank account</h2>
             <p className="hint">Flutterwave verifies this Nigerian bank account before it can receive your 70% course earnings. Your bank details are not shown publicly.</p>
             <label className="field">
-              <span>Flutterwave bank code</span>
-              <input inputMode="numeric" value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} placeholder="e.g. 044" />
+              <span>Bank</span>
+              {banks.length > 0 ? (
+                <select value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} required>
+                  <option value="">Choose your bank</option>
+                  {banks.map((bank) => <option key={bank.code} value={bank.code}>{bank.name}</option>)}
+                </select>
+              ) : (
+                <input inputMode="numeric" value={profile.payoutBankCode} onChange={(event) => setProfile({ ...profile, payoutBankCode: event.target.value })} placeholder="Flutterwave bank code, e.g. 044" />
+              )}
             </label>
             <label className="field">
               <span>10-digit account number</span>
