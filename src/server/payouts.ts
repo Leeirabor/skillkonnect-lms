@@ -216,8 +216,9 @@ export async function refreshInstructorPayout(actorId: string, payoutId: string)
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
   const response = await fetch(`https://api.flutterwave.com/v3/transfers/${encodeURIComponent(payout.transfer_id)}`, { headers: { Authorization: `Bearer ${secret}` } });
   const body = await response.json() as { status?: string; message?: string; data?: { status?: string; fee?: number } };
-  if (!response.ok || body.status !== "success" || !body.data?.status) throw new Error(body.message || "Flutterwave could not retrieve the transfer status.");
-  const providerStatus = body.data.status.toUpperCase();
+  const transferData = body.data;
+  if (!response.ok || body.status !== "success" || !transferData?.status) throw new Error(body.message || "Flutterwave could not retrieve the transfer status.");
+  const providerStatus = transferData.status.toUpperCase();
   const nextStatus = providerStatus === "SUCCESSFUL" ? "paid" : providerStatus === "FAILED" ? "failed" : payout.status;
   await asActor(service, () => sql(
     `with changed as (
@@ -238,7 +239,7 @@ export async function refreshInstructorPayout(actorId: string, payoutId: string)
        returning id
      )
      select id from changed`,
-    [payoutId, nextStatus, providerStatus, body.data.fee ?? null],
+    [payoutId, nextStatus, providerStatus, transferData.fee ?? null],
   ));
   const latest = await asActor(service, () => sql<{ status: string }>("select status from instructor_payouts where id = $1", [payoutId]));
   await recordAudit(admin.name, "Checked instructor payout", payout.transfer_reference);
