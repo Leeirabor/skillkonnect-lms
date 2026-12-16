@@ -258,13 +258,14 @@ export async function applyFlutterwaveTransferEvent(event: { event?: string; dat
     headers: { Authorization: `Bearer ${secret}` },
   });
   const body = await response.json() as { status?: string; message?: string; data?: { id?: number | string; reference?: string; status?: string } };
-  if (!response.ok || body.status !== "success" || !body.data?.status) {
+  const transferData = body.data;
+  if (!response.ok || body.status !== "success" || !transferData?.status) {
     throw new Error(body.message || "Flutterwave could not verify the transfer notification.");
   }
-  if (body.data.id != null && String(body.data.id) !== String(event.data.id)) return false;
-  const providerReference = String(body.data.reference ?? event.data.reference ?? "");
+  if (transferData.id != null && String(transferData.id) !== String(event.data.id)) return false;
+  const providerReference = String(transferData.reference ?? event.data.reference ?? "");
   if (providerReference !== payout.transfer_reference) return false;
-  const status = String(body.data.status).toUpperCase();
+  const status = String(transferData.status).toUpperCase();
   if (status !== "SUCCESSFUL" && status !== "FAILED") return true;
   const nextStatus = status === "SUCCESSFUL" ? "paid" : "failed";
   // A terminal payout cannot be downgraded by a delayed or duplicate webhook.
