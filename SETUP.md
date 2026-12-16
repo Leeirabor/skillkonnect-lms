@@ -1,5 +1,7 @@
 # SkillKonnect setup
 
+Local commands are in [README.md](README.md). Cloudflare and Supabase hosting are in [DEPLOY.md](DEPLOY.md).
+
 The published app uses the database provided with the app. Accounts, courses, progress, payments and certificates are stored there. No secret is written into the source.
 
 Open `/setup` once, while no administrator exists, and choose the first administrator’s name, email and password. That account is an administrator and its email is already confirmed. After it exists, `/setup` redirects to log in. There is no built-in password.

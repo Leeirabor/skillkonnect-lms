@@ -17,9 +17,15 @@ try {
   );
   const done = new Set((await client.query("select name from schema_migrations")).rows.map((row) => row.name));
   for (const file of files.filter((item) => !done.has(item))) {
+    const sql = await readFile(`migrations/${file}`, "utf8");
+    // CREATE ROLE cannot run inside a transaction. Supabase rejects the whole
+    // migration if that statement stays inside begin/commit.
+    const role = sql.match(/do\s+\$\$[\s\S]*?create\s+role[\s\S]*?\$\$\s*;/i);
+    const rest = role ? sql.replace(role[0], "") : sql;
+    if (role) await client.query(role[0]);
     await client.query("begin");
     try {
-      await client.query(await readFile(`migrations/${file}`, "utf8"));
+      await client.query(rest);
       await client.query("insert into schema_migrations (name) values ($1)", [file]);
       await client.query("commit");
       console.log(`migrate: applied ${file}`);
