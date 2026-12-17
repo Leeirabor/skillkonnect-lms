@@ -22,11 +22,12 @@ function requireStaff(role: string, allowed: string[]) {
 export async function loadCohortHub() {
   const user = await viewer();
   const rows = await asActor(service, () => sql<Record<string, any>>(
-    `select c.*, co.title as course_title, u.name as instructor_name,
+    `select c.*, co.title as course_title, u.name as instructor_name, m.name as manager_name,
        (select count(*)::int from enrolments e where e.cohort_id=c.id and e.status in ('active','completed')) as learner_count,
        (select count(*)::int from cohort_sessions s where s.cohort_id=c.id) as session_count
      from cohorts c join courses co on co.slug=c.course_slug
      left join users u on u.id=c.instructor_id
+     left join users m on m.id=c.manager_id
      where ($1 in ('admin','course_manager') or ($1='instructor' and c.instructor_id=$2)
        or ($1='student' and (c.status='active' or exists(select 1 from enrolments e where e.cohort_id=c.id and e.user_id=$2))))
      order by c.starts_at asc`,
@@ -64,7 +65,7 @@ export async function loadCohortHub() {
       status: String(row.status), startsAt: new Date(row.starts_at).toISOString(),
       endsAt: new Date(row.ends_at).toISOString(), closesAt: new Date(row.enrolment_closes_at).toISOString(),
       capacity: Number(row.capacity), learnerCount: Number(row.learner_count),
-      instructorId: String(row.instructor_id || ""), instructorName: String(row.instructor_name || ""),
+      instructorId: String(row.instructor_id || ""), instructorName: String(row.instructor_name || ""), managerId: String(row.manager_id || ""), managerName: String(row.manager_name || ""),
       timezone: String(row.timezone), schedule: Array.isArray(row.schedule) ? row.schedule : JSON.parse(String(row.schedule || "[]")),
       sessionCount: Number(row.session_count), joined: enrolledIds.has(String(row.id)),
     })),
@@ -143,7 +144,16 @@ export async function assignCohortStaffAction(cohortId: string, instructorId: st
     const managers= managerId ? await asActor(service,()=>sql<{id:string}>("select id from users where id=$1 and role in ('course_manager','admin') and status='active'",[managerId])) : [];
     if(instructorId && !instructors.length) throw new AppError("Choose an active approved instructor.");
     if(managerId && !managers.length) throw new AppError("Choose an active cohort manager.");
-    await asActor(service,()=>sql("update cohorts set instructor_id=nullif($2,''),manager_id=nullif($3,''),updated_at=now() where id=$1",[cohortId,instructorId,managerId]));
+    const updated=await asActor(service,()=>sql<{course_slug:string}>(
+      `update cohorts set instructor_id=nullif($2,''),manager_id=nullif($3,''),updated_at=now() where id=$1 returning course_slug`,
+      [cohortId,instructorId,managerId],
+    ));
+    if(!updated.length) throw new AppError("Cohort not found.");
+    const instructorName=instructorId?instructors[0]&&await asActor(service,()=>sql<{name:string}>("select name from users where id=$1",[instructorId])):[];
+    await asActor(service,()=>sql(
+      "update courses set instructor_id=nullif($2,''),instructor_name=$3 where slug=$1",
+      [updated[0].course_slug,instructorId,instructorName?.[0]?.name||"SkillKonnect"],
+    ));
     await audit(user.name,"Assigned cohort staff",cohortId);
     return {ok:true as const};
   } catch(error) {return {ok:false as const,error:error instanceof Error?error.message:"Could not assign cohort staff."};}
