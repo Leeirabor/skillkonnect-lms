@@ -326,7 +326,10 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
         ...(subaccountId ? { subaccountId, platformShareNaira: platformShare } : {}),
       });
     }
-  } catch (error) { throw new AppError(error instanceof Error ? error.message : "Payment could not start."); }
+  } catch (error) {
+    await asActor(service, () => sql("update payments set status = 'failed' where reference = $1 and status = 'pending'", [reference]));
+    throw new AppError(error instanceof Error ? error.message : "Payment could not start.");
+  }
   return { mode, reference, url };
 }
 
