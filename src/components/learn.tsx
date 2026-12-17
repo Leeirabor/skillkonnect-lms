@@ -104,9 +104,7 @@ export function CourseHome({ slug }: { slug: string }) {
 
   return (
     <div className="wrap py-6 stack">
-      <p className="text-sm font-semibold">
-        <Link href="/student">Dashboard</Link> · {course.title}
-      </p>
+      <div className="mb-3 flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/student">← My courses / dashboard</Link><Link className="btn btn-secondary" href="/catalogue">Course catalogue</Link></div><p className="text-sm font-semibold">{course.title}</p>
       <h1 className="text-3xl">{course.title}</h1>
       {demo.role !== "student" ? <p className="notice">Staff preview. Learners need an enrolment.</p> : null}
       {!access.ok ? <Gate slug={slug} reason={access.reason} /> : null}
@@ -192,10 +190,7 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
 
   return (
     <div className="wrap py-6">
-      <p className="text-sm font-semibold">
-        <Link href={`/learn/${slug}`}>{course.title}</Link>
-        {found ? ` · Week ${found.module.week}` : " · Added lesson"}
-      </p>
+      <div className="mb-3 flex flex-wrap gap-2"><Link className="btn btn-secondary" href={`/learn/${slug}`}>← Back to course</Link><Link className="btn btn-secondary" href="/student">My courses / dashboard</Link></div><p className="text-sm font-semibold">{course.title}{found ? ` · Week ${found.module.week}` : " · Added lesson"}</p>
       <div className="learn-layout mt-4">
         <article className="stack min-w-0">
           <h1 className="text-3xl">{lesson?.title}</h1>
@@ -296,9 +291,7 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
   if (saved?.lockedUntil && new Date(saved.lockedUntil).getTime() > Date.now()) { // eslint-disable-line react-hooks/purity -- the lock is a real clock, not a render cache
     return (
       <div className="wrap py-6 stack">
-        <p className="text-sm font-semibold">
-          <Link href={`/learn/${slug}`}>Back to the course</Link>
-        </p>
+        <div className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href={`/learn/${slug}`}>← Back to course</Link><Link className="btn btn-secondary" href="/student">My courses</Link></div>
         <h1 className="text-3xl">{quiz.title}</h1>
         <div className="notice notice-bad" role="status">
           <p className="font-display text-2xl font-bold">Quiz locked</p>
@@ -366,9 +359,7 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
 
   return (
     <div className="wrap py-6 stack">
-      <p className="text-sm font-semibold">
-        <Link href={`/learn/${slug}`}>Back to the course</Link>
-      </p>
+      <div className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href={`/learn/${slug}`}>← Back to course</Link><Link className="btn btn-secondary" href="/student">My courses</Link></div>
       <h1 className="text-3xl">{quiz.title}</h1>
       <p className="hint">You have {demo.settings.quizAttempts} attempts in a round. The highest score counts. After that many failed attempts the quiz locks for {demo.settings.quizLockHours} hours.</p>
       {quiz.note ? <p className="hint">{quiz.note}</p> : null}
