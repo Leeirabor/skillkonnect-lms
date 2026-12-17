@@ -43,7 +43,7 @@ export async function loadSnapshot() {
     return course.status === "published";
   });
   const slugs = visibleCourses.map((course) => String(course.slug));
-  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
+  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status in ('active','completed') and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
   const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
   const courseReviewRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; course_rating: number; review_count: number }>(
     `select course_slug, round(avg(course_rating)::numeric, 1)::float as course_rating, count(*)::int as review_count
