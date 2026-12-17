@@ -343,3 +343,38 @@ export async function updateCohortSessionAction(sessionId:string,meetingUrl:stri
     return {ok:true as const};
   }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not update session."};}
 }
+
+
+export async function loadPortfolioReviewQueue(){
+  const user=await viewer();
+  if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("You cannot review portfolio submissions.");
+  const rows=await asActor(service,()=>sql<Record<string,unknown>>(
+    `select ps.id,ps.summary,ps.repository_url,ps.demo_url,ps.status,ps.feedback,ps.submitted_at,
+      p.title as project_title,c.title as course_title,u.name as student_name
+     from project_submissions ps join portfolio_projects p on p.id=ps.project_id
+     join courses c on c.slug=p.course_slug join users u on u.id=ps.student_id
+     where ($1 in ('admin','course_manager') or c.instructor_id=$2)
+     order by ps.submitted_at desc`,[user.role,user.id],
+  ));
+  return rows.map(r=>({id:String(r.id),summary:String(r.summary),repositoryUrl:String(r.repository_url||""),demoUrl:String(r.demo_url||""),status:String(r.status),feedback:String(r.feedback||""),submittedAt:new Date(String(r.submitted_at)).toISOString(),projectTitle:String(r.project_title),courseTitle:String(r.course_title),studentName:String(r.student_name)}));
+}
+
+export async function reviewPortfolioProjectAction(submissionId:string,status:string,feedback:string){
+  try{
+    const user=await viewer();
+    if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("You cannot review portfolio submissions.");
+    if(!["approved","revision_requested"].includes(status)) throw new AppError("Choose an approval or revision decision.");
+    if(feedback.trim().length<5) throw new AppError("Add useful feedback of at least five characters.");
+    const rows=await asActor(service,()=>sql<{student_id:string;project_title:string;instructor_id:string|null}>(
+      `select ps.student_id,p.title as project_title,c.instructor_id
+       from project_submissions ps join portfolio_projects p on p.id=ps.project_id
+       join courses c on c.slug=p.course_slug where ps.id=$1`,[submissionId],
+    ));
+    if(!rows.length) throw new AppError("Portfolio submission not found.");
+    if(user.role==="instructor" && rows[0].instructor_id!==user.id) throw new AppError("You are not assigned to this course.");
+    await asActor(service,()=>sql("update project_submissions set status=$2,feedback=$3,reviewed_at=now(),reviewed_by=$4 where id=$1",[submissionId,status,feedback.trim().slice(0,3000),user.id]));
+    await notifyUser(rows[0].student_id,{kind:"grading",title:"Portfolio project reviewed",message:`${rows[0].project_title}: ${status==="approved"?"approved":"revision requested"}.`,href:"/student/growth"});
+    await audit(user.name,"Reviewed portfolio project",rows[0].project_title);
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not review submission."};}
+}
