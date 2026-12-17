@@ -661,6 +661,19 @@ export async function updateCourseModuleTitle(actorId: string, slug: string, mod
   if (!result.length) throw new AppError("That module was not found in this course.");
 }
 
+export async function createCourseModule(actorId: string, slug: string, title: string, week: number) {
+  await assertCanEdit(actorId, slug);
+  const clean = title.trim();
+  if (clean.length < 2 || clean.length > 80) throw new AppError("Module title must be between 2 and 80 characters.");
+  if (!Number.isInteger(week) || week < 1 || week > 52) throw new AppError("Choose a week number from 1 to 52.");
+  const duplicate = await asActor(service, () => sql("select id from modules where course_slug = $1 and week = $2", [slug, week]));
+  if (duplicate.length) throw new AppError("A module already exists for that week. Edit its title instead.");
+  await asActor(service, () => sql(
+    "insert into modules (id, course_slug, title, week, position) values ($1,$2,$3,$4,$5)",
+    [nid(), slug, clean, week, week],
+  ));
+}
+
 export async function addLessonToCourse(actorId: string, slug: string, input: { title: string; objective: string; body: string; moduleId?: string }) {
   await assertCanEdit(actorId, slug);
   if (input.title.trim().length < 3) throw new AppError("Add a lesson title.");
