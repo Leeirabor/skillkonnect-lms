@@ -298,6 +298,7 @@ export function ResetSent({ link = "" }: { link?: string }) {
 export function ResetPasswordForm({ token }: { token: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <div className="wrap py-8">
       <div className="mx-auto grid max-w-lg gap-4">
