@@ -207,6 +207,16 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
               {paragraph}
             </p>
           ))}
+          {lesson?.resources.length ? (
+            <section className="card stack">
+              <h2>Lesson documents and downloads</h2>
+              <ul className="bullets">
+                {lesson.resources.map((resource) => (
+                  <li key={resource.id}><a href={"/api/lesson-resources/" + resource.id}>{resource.title} · {resource.fileName}</a></li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {lesson?.lab ? (
             <section className="card stack">
               <h2>Guided practical lab</h2>
