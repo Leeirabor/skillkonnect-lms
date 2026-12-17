@@ -183,7 +183,7 @@ export function CourseHome({ slug }: { slug: string }) {
           return <p key={item.id} className="text-sm text-muted">{item.title}: {statusText}.</p>;
         })}
         {mine.length ? <details className="fold">
-          <summary>Grades and instructor feedback</summary>
+          <summary>Grades and course staff feedback</summary>
           <div className="stack pt-3">
             {mine.map((item) => {
               const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
@@ -533,7 +533,7 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
         <Link href={`/learn/${slug}`}>Back to the course</Link>
       </p>
       <h1 className="text-3xl">{assignment.title}</h1>
-      <p className="hint">{assignment.kind === "lab" ? "Guided practical lab · submit your evidence for instructor review." : assignment.kind === "capstone" ? "Final capstone project." : "Module assignment."}</p>
+      <p className="hint">{assignment.kind === "lab" ? "Guided practical lab · submit your evidence for course staff review." : assignment.kind === "capstone" ? "Final capstone project." : "Module assignment."}</p>
       <p>{assignment.objective}</p>
       <p className="font-semibold">Status: {(submission?.status ?? "not_started").replaceAll("_", " ")}</p>
       <p>{used} of {limit} submissions used. That is the original submission plus {Math.max(0, limit - 1)} resubmissions.</p>
