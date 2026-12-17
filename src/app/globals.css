@@ -931,3 +931,13 @@ a.btn-on-dark-ghost:hover {
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
 }
+
+
+/* Public discovery: clear carousel controls and restrained, consistent course cards. */
+.hero-controls { position: absolute; right: .75rem; bottom: .7rem; display: flex; align-items: center; gap: .55rem; }
+.hero-dots { position: static; }
+.hero-pause { min-height: 2rem; padding: .2rem .6rem; border: 1px solid rgba(255,255,255,.75); border-radius: 999px; background: rgba(20,44,70,.78); color: #fff; font-size: .75rem; font-weight: 700; }
+.hero-side-arrow { min-width: 44px; min-height: 44px; cursor: pointer; }
+.hero-dots button { min-width: 12px; min-height: 12px; cursor: pointer; }
+.hero-pause:focus-visible, .hero-dots button:focus-visible, .hero-side-arrow:focus-visible { outline: 3px solid #b6fff4; outline-offset: 3px; }
+@media (max-width: 719px) { .hero-refined-inner { padding-top: .75rem; padding-bottom: 1.25rem; } .hero-refined-copy { padding-inline: .15rem; } .hero-refined-copy .btn { flex: 1 1 9rem; } }

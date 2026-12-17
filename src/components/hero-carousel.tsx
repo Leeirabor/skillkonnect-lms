@@ -11,11 +11,13 @@ const slides = [
 
 export function HeroCarousel() {
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
   const touchStart = useRef<number | null>(null);
   useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setInterval(() => setActive((current) => (current + 1) % slides.length), 6500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [paused]);
   const slide = slides[active];
   const move = (direction: number) => setActive((current) => (current + direction + slides.length) % slides.length);
   return (
@@ -32,8 +34,11 @@ export function HeroCarousel() {
           <img key={slide.image} src={slide.image} alt={slide.alt} className="hero-refined-image" />
           <button type="button" className="hero-side-arrow hero-side-arrow-left" onClick={() => move(-1)} aria-label="Previous slide">‹</button>
           <button type="button" className="hero-side-arrow hero-side-arrow-right" onClick={() => move(1)} aria-label="Next slide">›</button>
-          <div className="hero-dots" role="group" aria-label="Choose slide">
-            {slides.map((item, index) => <button key={item.title} type="button" onClick={() => setActive(index)} aria-label={"Show slide " + (index + 1)} aria-current={active === index ? "true" : undefined} className={active === index ? "is-active" : ""} />)}
+          <div className="hero-controls">
+            <button type="button" className="hero-pause" onClick={() => setPaused((value) => !value)} aria-label={paused ? "Play automatic slides" : "Pause automatic slides"}>{paused ? "Play" : "Pause"}</button>
+            <div className="hero-dots" role="group" aria-label="Choose slide">
+              {slides.map((item, index) => <button key={item.title} type="button" onClick={() => setActive(index)} aria-label={"Show slide " + (index + 1)} aria-current={active === index ? "true" : undefined} className={active === index ? "is-active" : ""} />)}
+            </div>
           </div>
         </div>
         <div className="hero-refined-copy" aria-live="polite" aria-atomic="true">
