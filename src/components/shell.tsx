@@ -6,7 +6,7 @@ import { useDemo, type Profile } from "@/lib/demo-store";
 import { cx } from "@/lib/format";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 const homes: Record<string, string> = {
   student: "/student",
@@ -82,7 +82,7 @@ export function Header() {
 
   const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
   const learningLink = demo.signedIn && demo.role === "student" ? ["/student", "My courses"] : demo.signedIn && demo.role === "instructor" ? ["/instructor", "My courses"] : null;
-  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const term = globalSearch.trim(); if (term) router.push(`/catalogue?q=${encodeURIComponent(term)}`); else router.push("/catalogue"); setMenuPath(null); };
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const term = globalSearch.trim(); if (term) router.push(`/catalogue?q=${encodeURIComponent(term)}`); else router.push("/catalogue"); setMenuPath(null); };
   const initials = demo.profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U";
 
   return (
