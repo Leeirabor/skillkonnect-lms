@@ -92,6 +92,7 @@ export async function initializeFlutterwave(input: {
       amount: input.amountNaira,
       currency: "NGN",
       redirect_url: input.callbackUrl,
+      session_duration: 60,
       customer: { email: input.email, name: input.name },
       ...(input.subaccountId ? {
         subaccounts: [{
