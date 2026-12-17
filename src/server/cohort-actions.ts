@@ -239,7 +239,7 @@ export async function loadLearnerGrowth() {
     assessments:assessmentRows.map(r=>({targetRole:String(r.target_role),score:Number(r.readiness_score),recommendations:Array.isArray(r.recommendations)?r.recommendations:JSON.parse(String(r.recommendations||"[]")),createdAt:new Date(r.created_at).toISOString()})),
     mentorship:mentorRows.map(r=>({goal:String(r.goal),availability:String(r.availability),status:String(r.status),createdAt:new Date(r.created_at).toISOString()})),
     streak,activeDays:activeDays.size,
-    accessibility:{lowBandwidth:Boolean(preferenceRows[0]?.low_bandwidth_mode),preferences:preferenceRows[0]?.accessibility_preferences??{}},
+    accessibility:{lowBandwidth:Boolean(preferenceRows[0]?.low_bandwidth_mode),preferences:typeof preferenceRows[0]?.accessibility_preferences==="string"?JSON.parse(preferenceRows[0].accessibility_preferences):preferenceRows[0]?.accessibility_preferences??{}},
   };
 }
 
