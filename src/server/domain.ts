@@ -952,6 +952,7 @@ export async function setUserAccount(actorId: string, userId: string, patch: { r
 export async function addSupportRequest(userId: string | null, topic: string, body: string) {
   if (topic.trim().length < 3 || body.trim().length < 10) throw new AppError("Describe what you need help with.");
   await asActor(service, () => sql("insert into support_requests (id, user_id, topic, body, status) values ($1,$2,$3,$4,'open')", [nid(), userId, topic.trim(), body.trim()]));
+  await notifyRoles(["admin", "support_officer"], { kind: "support", title: "New support request", message: topic.trim(), href: "/support" });
 }
 
 export async function setSupportStatus(actorId: string, id: string, status: string) {
