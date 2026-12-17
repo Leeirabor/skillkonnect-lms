@@ -312,7 +312,6 @@ export function Profile() {
   const demo = useDemo();
   const [profile, setProfile] = useState(demo.profile);
   const [avatarFailed, setAvatarFailed] = useState(false);
-  useEffect(() => { setProfile(demo.profile); setAvatarFailed(false); }, [demo.profile]);
   const [banks, setBanks] = useState<Array<{ id: string; code: string; name: string; hasBranches: boolean }>>([]);
   const [branches, setBranches] = useState<Array<{ code: string; name: string }>>([]);
   useEffect(() => {
