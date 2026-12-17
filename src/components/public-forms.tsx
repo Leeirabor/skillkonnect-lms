@@ -41,7 +41,7 @@ export function LoginForm({ googleError = "", next = "" }: { googleError?: strin
               setError(result.error);
               return;
             }
-            const destination = next.startsWith("/") && !next.startsWith("//") ? next : homes[result.role] ?? "/student";
+            const destination = (next.startsWith("/courses/") || next.startsWith("/checkout")) && !next.startsWith("//") ? next : homes[result.role] ?? "/student";
             router.push(destination);
             router.refresh();
           }}
@@ -84,7 +84,7 @@ function ageFromDob(value: string) {
   return age;
 }
 
-export function SignupForm() {
+export function SignupForm({ next = "" }: { next?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -151,7 +151,7 @@ export function SignupForm() {
               setError(result.error);
               return;
             }
-            router.push("/signup/check-email");
+            router.push(next ? "/signup/check-email?next=" + encodeURIComponent(next) : "/signup/check-email");
           }}
         >
           <label className="field">
@@ -282,7 +282,7 @@ export function GoogleSignupCompleteForm() {
   );
 }
 
-export function CheckEmail({ link = "", guardianLink = "" }: { link?: string; guardianLink?: string }) {
+export function CheckEmail({ link = "", guardianLink = "", next = "" }: { link?: string; guardianLink?: string; next?: string }) {
   return (
     <div className="wrap py-8">
       <div className="mx-auto grid max-w-lg gap-4">
@@ -295,6 +295,7 @@ export function CheckEmail({ link = "", guardianLink = "" }: { link?: string; gu
         ) : (
           <p className="notice">If email delivery is configured, the link is only in your inbox.</p>
         )}
+        {next ? <Link className="btn btn-primary self-start" href={"/login?next=" + encodeURIComponent(next)}>Log in to continue</Link> : null}
         {guardianLink ? (
           <p className="notice">
             Give this link to the parent or guardian. It expires in 14 days. <a href={guardianLink}>Guardian confirmation</a>
