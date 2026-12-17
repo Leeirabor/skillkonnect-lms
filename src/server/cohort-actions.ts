@@ -36,6 +36,9 @@ export async function loadCohortHub() {
     "select s.*, c.name as cohort_name from cohort_sessions s join cohorts c on c.id=s.cohort_id where c.id = any($1::text[]) order by s.starts_at",
     [rows.map((row) => String(row.id))],
   )) : [];
+  const staff = user.role === "admin" ? await asActor(service, () => sql<{id:string;name:string;role:string}>(
+    "select id,name,role from users where role in ('instructor','course_manager','admin') and status='active' order by name",
+  )) : [];
   const enrolled = user.role === "student" ? await asActor(service, () => sql<{ cohort_id: string }>(
     "select cohort_id from enrolments where user_id=$1 and cohort_id is not null and status in ('active','completed')", [user.id],
   )) : [];
@@ -53,6 +56,7 @@ export async function loadCohortHub() {
       timezone: String(row.timezone), schedule: Array.isArray(row.schedule) ? row.schedule : JSON.parse(String(row.schedule || "[]")),
       sessionCount: Number(row.session_count), joined: enrolledIds.has(String(row.id)),
     })),
+    staff: staff.map(row=>({id:String(row.id),name:String(row.name),role:String(row.role)})),
     sessions: sessions.map((row) => ({
       id: String(row.id), cohortId: String(row.cohort_id), cohortName: String(row.cohort_name),
       title: String(row.title), startsAt: new Date(row.starts_at).toISOString(),
