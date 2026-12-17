@@ -336,7 +336,7 @@ export function Profile() {
     <Workspace title="Profile" lede="Your name is shown on certificates. Your email is the watermark on lesson video.">
       <section className="card stack max-w-xl">
         <div className="flex items-center gap-4">
-          {profile.avatarUrl && !avatarFailed ? <img key={profile.avatarUrl} src={profile.avatarUrl} alt="Profile" className="h-20 w-20 rounded-full object-cover" onError={() => setAvatarFailed(true)} /> : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-surface text-2xl font-semibold">{profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U"}</div>}
+          {profile.avatarUrl && !avatarFailed ? <img key={profile.avatarUrl} src={profile.avatarUrl} alt="Profile" className="h-20 w-20 rounded-full object-cover" onError={() => { setAvatarFailed(true); setSaved("The uploaded photo could not be displayed. Please check the image storage configuration."); }} /> : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-surface text-2xl font-semibold">{profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U"}</div>}
           <div><h2>Profile photo</h2><p className="hint">JPG, PNG or WebP · maximum 5 MB</p></div>
         </div>
         <label className="field"><span>Upload a new photo</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => {
