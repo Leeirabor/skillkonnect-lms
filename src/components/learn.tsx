@@ -127,7 +127,7 @@ export function CourseHome({ slug }: { slug: string }) {
   const [completionMessage, setCompletionMessage] = useState("");
   const router = useRouter();
   if (!course) return <Missing />;
-  const progress = progressPercent(slug, demo.completed, demo.curricula);
+  const lessonProgress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
   const mine = demo.assignments.filter((item) => item.courseSlug === slug);
   const courseQuizzes = demo.quizList.filter((item) => item.courseSlug === slug);
@@ -141,6 +141,9 @@ export function CourseHome({ slug }: { slug: string }) {
     return row?.status !== "graded" || latest?.grade == null || recordedGrade(latest.grade, latest.penaltyPercent) < PASS_MARK;
   });
   const lessonsComplete = completedLessons === courseLessons.length;
+  const totalRequirements = courseLessons.length + courseQuizzes.length + mine.length;
+  const completedRequirements = completedLessons + passedQuizzes + (mine.length - pendingAssignments.length);
+  const progress = totalRequirements ? Math.round((completedRequirements / totalRequirements) * 100) : lessonProgress;
   const canCompleteCourse = lessonsComplete && pendingQuizzes === 0 && pendingAssignments.length === 0;
   const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
@@ -152,6 +155,7 @@ export function CourseHome({ slug }: { slug: string }) {
       <h1 className="text-3xl">{course.title}</h1>
       {demo.role !== "student" ? <p className="notice">Staff preview. Learners need an enrolment.</p> : null}
       {!access.ok ? <Gate slug={slug} reason={access.reason} /> : null}
+      <p className="text-sm font-semibold">Overall course progress: {progress}%</p>
       <Progress value={progress} />
       {access.ok ? <section className="card stack">
         <h2 className="text-lg font-bold">Course checklist</h2>
