@@ -74,8 +74,8 @@ export async function loadCohortHub() {
     attendance: attendance.map(row=>({sessionId:String(row.session_id),studentId:String(row.student_id),status:String(row.status),note:String(row.note||"")})),
     sessions: sessions.map((row) => ({
       id: String(row.id), cohortId: String(row.cohort_id), cohortName: String(row.cohort_name),
-      title: String(row.title), startsAt: new Date(row.starts_at).toISOString(),
-      endsAt: new Date(row.ends_at).toISOString(), location: String(row.location || "Online"),
+      title: String(row.title), startsAt: new Date(String(row.starts_at)).toISOString(),
+      endsAt: new Date(String(row.ends_at)).toISOString(), location: String(row.location || "Online"),
       meetingUrl: String(row.meeting_url || ""), sessionType: String(row.session_type),
       notes: String(row.notes || ""),
     })),
@@ -285,7 +285,7 @@ export async function loadCommunityHub(){
     `select p.*,u.name as author_name from community_posts p join users u on u.id=p.user_id
      where p.group_id=any($1::text[]) order by p.created_at desc limit 50`,[joined])):[];
   return {groups:groups.map(g=>({id:String(g.id),name:String(g.name),description:String(g.description||""),joined:Boolean(g.joined)})),
-    posts:posts.map(p=>({id:String(p.id),groupId:String(p.group_id),author:String(p.author_name),title:String(p.title),body:String(p.body),createdAt:new Date(p.created_at).toISOString()}))};
+    posts:posts.map(p=>({id:String(p.id),groupId:String(p.group_id),author:String(p.author_name),title:String(p.title),body:String(p.body),createdAt:new Date(String(p.created_at)).toISOString()}))};
 }
 
 export async function joinCommunityGroupAction(groupId:string){
