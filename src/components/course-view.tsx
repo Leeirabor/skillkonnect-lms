@@ -45,6 +45,7 @@ export function CourseView({ slug }: { slug: string }) {
 
   return (
     <div className="wrap py-6">
+      {demo.signedIn ? <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary" href={demo.role === "student" ? "/student" : demo.role === "instructor" ? "/instructor" : demo.role === "course_manager" ? "/manage" : demo.role === "support_officer" ? "/support" : "/admin"}>← Back to dashboard</Link><Link className="btn btn-secondary" href="/catalogue">Course catalogue</Link></div> : <Link className="mb-4 inline-flex" href="/catalogue">← Back to course catalogue</Link>}
       {status !== "published" ? (
         <p className="notice-warn notice mb-4">Staff preview. Learners cannot see this course while it is {status.replaceAll("_", " ")}.</p>
       ) : null}
@@ -60,6 +61,7 @@ export function CourseView({ slug }: { slug: string }) {
           <p className="text-sm font-semibold">
             {course.level} · {course.duration} · {course.category} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
           </p>
+          <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 from ${course.ratingCount} verified learners` : "This course has not been rated yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
           <section className="card stack">
             <h2>What you should be able to do</h2>
             <BulletList items={course.objectives} />

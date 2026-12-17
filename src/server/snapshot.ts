@@ -43,14 +43,32 @@ export async function loadSnapshot() {
     return course.status === "published";
   });
   const slugs = visibleCourses.map((course) => String(course.slug));
-  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
+  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status in ('active','completed') and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
   const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
+  const courseReviewRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; course_rating: number; review_count: number }>(
+    `select course_slug, round(avg(course_rating)::numeric, 1)::float as course_rating, count(*)::int as review_count
+     from course_reviews where course_slug = any($1::text[]) group by course_slug`,
+    [slugs],
+  )) : [];
+  const reviewByCourse = new Map(courseReviewRows.map((row) => [row.course_slug, { rating: Number(row.course_rating), count: Number(row.review_count) }]));
+  const instructorIds = Array.from(new Set(visibleCourses.map((course) => String(course.instructor_id ?? "")).filter(Boolean)));
+  const instructorReviewRows = instructorIds.length ? await asActor(service, () => sql<{ instructor_id: string; rating: number; review_count: number }>(
+    `select c.instructor_id, round(avg(r.instructor_rating)::numeric, 1)::float as rating, count(*)::int as review_count
+     from course_reviews r join courses c on c.slug = r.course_slug
+     where c.instructor_id = any($1::text[]) group by c.instructor_id`,
+    [instructorIds],
+  )) : [];
+  const reviewByInstructor = new Map(instructorReviewRows.map((row) => [String(row.instructor_id), { rating: Number(row.rating), count: Number(row.review_count) }]));
   const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
   const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
   const resourceRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : [];
   const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
   const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
   const userId = user?.id ?? "";
+  const myReviewRows = role === "student" && userId ? await asActor(service, () => sql<Record<string, unknown>>(
+    "select course_slug, course_rating, instructor_rating, review, created_at from course_reviews where user_id = $1",
+    [userId],
+  )) : [];
   const notificationRows = userId ? await asActor(service, () => sql<Record<string, unknown>>("select id, kind, title, message, href, created_at, read_at from notifications where user_id = $1 order by created_at desc limit 30", [userId])) : [];
   const unreadNotificationRows = userId ? await asActor(service, () => sql<{ count: number }>("select count(*)::int as count from notifications where user_id = $1 and read_at is null", [userId])) : [];
   const enrolments = user
@@ -302,6 +320,10 @@ export async function loadSnapshot() {
     completion: json<string[]>(course.completion, []),
     imageUrl: imageUrl(String(course.image_public_id ?? "")),
     enrolledCount: enrolmentCountByCourse.get(String(course.slug)) ?? 0,
+    rating: reviewByCourse.get(String(course.slug))?.rating ?? 0,
+    ratingCount: reviewByCourse.get(String(course.slug))?.count ?? 0,
+    instructorRating: reviewByInstructor.get(String(course.instructor_id ?? ""))?.rating ?? 0,
+    instructorRatingCount: reviewByInstructor.get(String(course.instructor_id ?? ""))?.count ?? 0,
   }));
 
   const quizMap: Record<string, { quizId: string; answers: Record<string, string>; correct: number; total: number; scorePercent: number; passed: boolean; at: string; best: number; remaining: number; lockedUntil: string | null }> = {};
@@ -417,6 +439,7 @@ export async function loadSnapshot() {
     unreadNotificationCount: Number(unreadNotificationRows[0]?.count ?? 0),
     viewer: { gate, under18 },
     courses,
+    myReviews: myReviewRows.map((row) => ({ courseSlug: String(row.course_slug), courseRating: Number(row.course_rating), instructorRating: Number(row.instructor_rating), review: String(row.review ?? ""), createdAt: iso(row.created_at) })),
     curricula,
     quizzes,
     assignments,

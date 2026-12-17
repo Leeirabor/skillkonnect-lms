@@ -4,6 +4,7 @@ import {
   applicationAction,
   applyAction,
   certificateListedAction,
+  courseReviewAction,
   assignmentAction,
   cancelAction,
   checkoutAction,
@@ -85,6 +86,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" }) => checkoutAction(input),
     toggleComplete: (lessonId: string) => run(toggleLessonAction(lessonId)),
     submitQuiz: (quizId: string, answers: Record<string, string>) => run(quizAction(quizId, answers)),
+    submitCourseReview: (slug: string, courseRating: number, instructorRating: number, review: string) => run(courseReviewAction(slug, courseRating, instructorRating, review)),
     submitAssignment: (assignmentId: string, text: string, fileName?: string, bytes?: number[], link = "") =>
       run(assignmentAction(assignmentId, text, link, bytes && fileName ? { name: fileName, data: bytes } : undefined)),
     gradeSubmission: (id: string, decision: "graded" | "revision_requested", feedback: string, grade?: number) => run(gradeAction(id, decision, feedback, grade)),

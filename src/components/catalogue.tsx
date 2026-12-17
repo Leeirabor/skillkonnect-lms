@@ -33,6 +33,7 @@ export function Catalogue() {
 
   return (
     <div className="stack-lg">
+      {demo.signedIn && demo.role === "student" ? <div className="flex justify-end"><Link className="btn btn-secondary" href="/student">My courses</Link></div> : null}
       <form className="card grid gap-4" role="search" onSubmit={(event) => event.preventDefault()}>
         <label className="field">
           <span>Search</span>
@@ -83,28 +84,32 @@ export function Catalogue() {
           <p className="mt-2">Try another word, or clear the free-only filter. Draft and archived courses stay out of the catalogue.</p>
         </div>
       ) : (
-        <div className="grid-cards cols-3">
+        <div className="grid-cards cols-5">
           {visible.map((course) => {
             return (
-              <article key={course.slug} className="card flex flex-col gap-3">
-                <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-44 w-full rounded-xl object-cover" />
-                <div className="flex flex-wrap gap-2">
-                  {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
-                  {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
-                  {course.owner === "leenkonnect" && course.subscriptionEligible ? <span className="badge badge-muted">Included with a SkillKonnect subscription</span> : null}
-                  {course.owner !== "leenkonnect" ? <span className="badge badge-muted">Not included in a subscription</span> : null}
+              <article key={course.slug} className="course-card group" tabIndex={0} aria-label={course.title + " course details"}>
+                <div className="course-card-inner">
+                  <div className="course-card-face course-card-front card flex flex-col gap-2">
+                    <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-32 w-full rounded-lg object-cover" />
+                    <div className="flex flex-wrap gap-1">
+                      {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
+                      {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
+                    </div>
+                    <h2 className="text-base font-semibold leading-snug"><Link href={`/courses/${course.slug}`}>{course.title}</Link></h2>
+                    <p className="text-xs text-muted">{course.enrolledCount} enrolled · {course.level}</p>
+                    <p className="text-xs text-muted">{course.ratingCount > 0 ? `★ ${course.rating.toFixed(1)} · ${course.ratingCount} ratings` : "Not yet rated"}</p>
+                    <span className="mt-auto text-sm font-semibold text-link">Hover or focus for details ↗</span>
+                  </div>
+                  <div className="course-card-face course-card-back card flex flex-col gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">{course.category}</p>
+                    <h2 className="text-base font-semibold leading-snug">{course.title}</h2>
+                    <p className="text-sm">{course.summary}</p>
+                    <p className="text-xs text-muted">{course.level} · {course.duration}</p>
+                    <p className="text-xs text-muted">Instructor: {course.instructorName || "SkillKonnect"}{course.instructorRatingCount > 0 ? ` · ★ ${course.instructorRating.toFixed(1)} instructor rating` : ""}</p>
+                    {course.owner === "leenkonnect" && course.subscriptionEligible ? <p className="text-xs text-muted">Included with a SkillKonnect subscription</p> : null}
+                    <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>View course</Link>
+                  </div>
                 </div>
-                <h2 className="text-xl">
-                  <Link href={`/courses/${course.slug}`}>{course.title}</Link>
-                </h2>
-                <p>{course.summary}</p>
-                <p className="text-sm text-muted">
-                  {course.level} · {course.duration} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
-                  {course.instructorName ? ` · ${course.instructorName}` : ""}
-                </p>
-                <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>
-                  View course
-                </Link>
               </article>
             );
           })}

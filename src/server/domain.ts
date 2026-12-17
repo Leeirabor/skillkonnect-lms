@@ -1096,6 +1096,33 @@ async function maybeCertify(userId: string, slug: string) {
   await audit(user.name, "Certificate issued", id);
 }
 
+export async function submitCourseReview(userId: string, slug: string, courseRating: number, instructorRating: number, review: string) {
+  const user = await mustUser(userId);
+  assertActive(user);
+  if (user.role !== "student") throw new AppError("Only students can rate completed courses.");
+  await assertCanStudy(user);
+  await assertEnrolled(user, slug);
+  if (!Number.isInteger(courseRating) || courseRating < 1 || courseRating > 5) throw new AppError("Choose a course rating from 1 to 5 stars.");
+  if (!Number.isInteger(instructorRating) || instructorRating < 1 || instructorRating > 5) throw new AppError("Choose an instructor rating from 1 to 5 stars.");
+  const certificates = await asActor(service, () => sql<{ id: string }>(
+    "select id from certificates where user_id = $1 and course_slug = $2 and revoked_at is null limit 1",
+    [userId, slug],
+  ));
+  if (!certificates.length) throw new AppError("Complete the course and earn its certificate before leaving a rating.");
+  const cleanReview = review.trim().slice(0, 1500);
+  await asActor(service, () => sql(
+    `insert into course_reviews (id, user_id, course_slug, course_rating, instructor_rating, review)
+     values ($1,$2,$3,$4,$5,$6)
+     on conflict (user_id, course_slug) do update
+       set course_rating = excluded.course_rating,
+           instructor_rating = excluded.instructor_rating,
+           review = excluded.review,
+           updated_at = now()`,
+    [nid(), userId, slug, courseRating, instructorRating, cleanReview],
+  ));
+  await audit(user.name, "Rated completed course", slug);
+}
+
 async function uniqueCertificateId(): Promise<string> {
   for (let i = 0; i < 5; i += 1) {
     const id = `SK-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 90000) + 10000)}`;
