@@ -1184,6 +1184,24 @@ async function maybeCertify(userId: string, slug: string) {
   await audit(user.name, "Certificate issued", id);
 }
 
+
+export async function completeCourse(userId: string, slug: string) {
+  const user = await mustUser(userId);
+  if (user.role !== "student") throw new AppError("Only student accounts can complete a course.");
+  assertActive(user);
+  await assertCanStudy(user);
+  await assertEnrolled(user, slug);
+  await maybeCertify(userId, slug);
+  const certificates = await asActor(service, () => sql<{ id: string }>(
+    "select id from certificates where user_id = $1 and course_slug = $2 and revoked_at is null",
+    [userId, slug],
+  ));
+  if (!certificates.length) {
+    throw new AppError("A few requirements are still outstanding. Complete every lesson, pass each quiz, and earn at least 70% on each graded assignment.");
+  }
+  return { certificateId: certificates[0].id };
+}
+
 export async function submitCourseReview(userId: string, slug: string, courseRating: number, instructorRating: number, review: string) {
   const user = await mustUser(userId);
   assertActive(user);
