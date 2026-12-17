@@ -128,6 +128,22 @@ create table if not exists community_group_members (
   joined_at timestamptz not null default now(),
   primary key(group_id,user_id)
 );
+create table if not exists community_posts (
+  id text primary key,
+  group_id text not null references community_groups(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  title text not null,
+  body text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists community_posts_group_time_idx on community_posts(group_id,created_at desc);
+create table if not exists community_replies (
+  id text primary key,
+  post_id text not null references community_posts(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  body text not null,
+  created_at timestamptz not null default now()
+);
 create table if not exists learning_activity (
   id text primary key,
   user_id text not null references users(id) on delete cascade,
@@ -298,7 +314,7 @@ on conflict (id) do nothing;
 do $$
 declare t text;
 begin
-  foreach t in array array['cohorts','cohort_sessions','cohort_attendance','learning_paths','learning_path_courses','portfolio_projects','project_submissions','career_assessments','mentorship_requests','community_groups','community_group_members','learning_activity','learner_reminders'] loop
+  foreach t in array array['cohorts','cohort_sessions','cohort_attendance','learning_paths','learning_path_courses','portfolio_projects','project_submissions','career_assessments','mentorship_requests','community_groups','community_group_members','community_posts','community_replies','learning_activity','learner_reminders'] loop
     execute format('alter table %I enable row level security',t);
     execute format('alter table %I force row level security',t);
     execute format('drop policy if exists %I on %I',t || '_service',t);
