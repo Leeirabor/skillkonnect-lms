@@ -43,7 +43,7 @@ export function Catalogue() {
         <button type="button" className="catalogue-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           <span>Filters</span><span className="text-sm text-muted">{category === "all" && format === "all" && price === "all" && !freeOnly ? "All courses" : "Filters applied"}</span><span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
         </button>
-        <div className="catalogue-filter-panel" aria-hidden={!filtersOpen}>
+        <div className="catalogue-filter-panel">
         <div className="card grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="field">
@@ -77,6 +77,7 @@ export function Catalogue() {
           <input type="checkbox" className="h-5 w-5" checked={freeOnly} onChange={(event) => setFreeOnly(event.target.checked)} />
           Show free courses only
         </label>
+        </div>
         </div>
       </section>
 
