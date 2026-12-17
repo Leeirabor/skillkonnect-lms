@@ -641,11 +641,24 @@ export async function gradeAttempt(actorId: string, submissionId: string, decisi
   await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your instructor has graded your submission." : "Your instructor has requested a revision to your submission.", href: "/student" });
 }
 
+async function canModerateCourseDiscussion(user: UserRow, slug: string) {
+  if (user.role === "admin" || user.role === "course_manager") return true;
+  if (user.role !== "instructor") return false;
+  const rows = await asActor(service, () => sql<{ instructor_id: string | null }>(
+    "select instructor_id from courses where slug = $1",
+    [slug],
+  ));
+  return rows[0]?.instructor_id === user.id;
+}
+
 export async function addDiscussionPost(userId: string, slug: string, title: string, body: string) {
   const user = await mustUser(userId);
   assertActive(user);
-  await assertCanStudy(user);
-  await assertEnrolled(user, slug);
+  const staff = await canModerateCourseDiscussion(user, slug);
+  if (!staff) {
+    await assertCanStudy(user);
+    await assertEnrolled(user, slug);
+  }
   if (title.trim().length < 3 || body.trim().length < 3) throw new AppError("Add a title and a message.");
   await asActor(service, () => sql("insert into posts (id, course_slug, user_id, title, body) values ($1,$2,$3,$4,$5)", [nid(), slug, userId, title.trim(), body.trim()]));
 }
@@ -653,10 +666,13 @@ export async function addDiscussionPost(userId: string, slug: string, title: str
 export async function addDiscussionReply(userId: string, postId: string, body: string) {
   const user = await mustUser(userId);
   assertActive(user);
-  await assertCanStudy(user);
   const posts = await asActor(service, () => sql<{ course_slug: string }>("select course_slug from posts where id = $1", [postId]));
   if (!posts[0]) throw new AppError("That discussion was not found.");
-  await assertEnrolled(user, posts[0].course_slug);
+  const staff = await canModerateCourseDiscussion(user, posts[0].course_slug);
+  if (!staff) {
+    await assertCanStudy(user);
+    await assertEnrolled(user, posts[0].course_slug);
+  }
   if (body.trim().length < 2) throw new AppError("Write a reply.");
   await asActor(service, () => sql("insert into replies (id, post_id, user_id, body) values ($1,$2,$3,$4)", [nid(), postId, userId, body.trim()]));
 }
