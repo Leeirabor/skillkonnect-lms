@@ -81,6 +81,9 @@ export async function initializeFlutterwave(input: {
 }): Promise<string> {
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
   if (!secret) throw new Error("Flutterwave test credentials are not configured.");
+  if (input.subaccountId && (!Number.isSafeInteger(input.platformShareNaira) || !input.platformShareNaira || input.platformShareNaira <= 0 || input.platformShareNaira >= input.amountNaira)) {
+    throw new Error("The Flutterwave split amount is invalid.");
+  }
   const response = await fetch("https://api.flutterwave.com/v3/payments", {
     method: "POST",
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
