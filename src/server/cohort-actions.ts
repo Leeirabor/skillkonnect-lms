@@ -28,7 +28,7 @@ export async function loadCohortHub() {
      from cohorts c join courses co on co.slug=c.course_slug
      left join users u on u.id=c.instructor_id
      left join users m on m.id=c.manager_id
-     where ($1 in ('admin','course_manager') or ($1='instructor' and c.instructor_id=$2)
+     where ($1='admin' or ($1='course_manager' and c.manager_id=$2) or ($1='instructor' and c.instructor_id=$2)
        or ($1='student' and (c.status='active' or exists(select 1 from enrolments e where e.cohort_id=c.id and e.user_id=$2))))
      order by c.starts_at asc`,
     [user.role, user.id],
@@ -128,10 +128,12 @@ export async function updateCohortStatusAction(cohortId: string, status: string)
     const user = await viewer();
     requireStaff(user.role,["admin","course_manager"]);
     if (!["draft","active","paused","completed","cancelled"].includes(status)) throw new AppError("Choose a valid cohort status.");
-    const rows = await asActor(service,()=>sql<{name:string}>(
-      "update cohorts set status=$2,updated_at=now() where id=$1 returning name",[cohortId,status],
+    const rows = await asActor(service,()=>sql<{name:string;manager_id:string|null}>(
+      "select name,manager_id from cohorts where id=$1",[cohortId],
     ));
     if(!rows.length) throw new AppError("Cohort not found.");
+    if(user.role==="course_manager" && rows[0].manager_id!==user.id) throw new AppError("You are not assigned to manage this cohort.");
+    await asActor(service,()=>sql("update cohorts set status=$2,updated_at=now() where id=$1",[cohortId,status]));
     await audit(user.name,"Updated cohort status",`${rows[0].name}: ${status}`);
     return {ok:true as const};
   } catch(error) {return {ok:false as const,error:error instanceof Error?error.message:"Could not update cohort."};}
@@ -164,11 +166,12 @@ export async function markCohortAttendanceAction(sessionId: string, studentId: s
     const user=await viewer();
     if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("Only cohort staff can mark attendance.");
     if(!["present","late","absent","excused"].includes(status)) throw new AppError("Choose a valid attendance status.");
-    const rows=await asActor(service,()=>sql<{cohort_id:string;instructor_id:string}>(
-      "select c.id as cohort_id,c.instructor_id from cohort_sessions s join cohorts c on c.id=s.cohort_id where s.id=$1",[sessionId],
+    const rows=await asActor(service,()=>sql<{cohort_id:string;instructor_id:string|null;manager_id:string|null}>(
+      "select c.id as cohort_id,c.instructor_id,c.manager_id from cohort_sessions s join cohorts c on c.id=s.cohort_id where s.id=$1",[sessionId],
     ));
     const session=rows[0]; if(!session) throw new AppError("Session not found.");
     if(user.role==="instructor" && session.instructor_id!==user.id) throw new AppError("You are not assigned to this cohort.");
+    if(user.role==="course_manager" && session.manager_id!==user.id) throw new AppError("You are not assigned to manage this cohort.");
     const enrolled=await asActor(service,()=>sql("select id from enrolments where user_id=$1 and cohort_id=$2 and status in ('active','completed')",[studentId,session.cohort_id]));
     if(!enrolled.length) throw new AppError("This learner is not enrolled in the cohort.");
     await asActor(service,()=>sql(
