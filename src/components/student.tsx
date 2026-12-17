@@ -4,6 +4,7 @@ import { CertificateSheet } from "@/components/certificate";
 import { Progress } from "@/components/bits";
 import { Workspace } from "@/components/shell";
 import { refunds } from "@/lib/copy";
+import { useRecentCourses } from "@/lib/recent-courses";
 import { useDemo } from "@/lib/demo-store";
 import { formatDate, formatWhen, naira } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
@@ -35,13 +36,7 @@ function accessPhrase(enrolment: { access: string; cohortId?: string }) {
 
 export function Dashboard() {
   const demo = useDemo();
-  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      const stored = JSON.parse(window.localStorage.getItem("sk_recent_courses") ?? "[]") as unknown;
-      if (Array.isArray(stored)) setRecentlyViewedSlugs(stored.filter((item): item is string => typeof item === "string").slice(0, 8));
-    } catch { setRecentlyViewedSlugs([]); }
-  }, []);
+  const recentlyViewedSlugs = useRecentCourses();
   if (!demo.signedIn) {
     return (
       <Workspace title="Your learning" lede="Log in to see your courses, progress and certificates.">
