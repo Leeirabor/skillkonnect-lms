@@ -80,6 +80,7 @@ export function Header() {
   }, [open]);
 
   const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
+  const learningLink = demo.role === "student" ? ["/student", "My courses"] : demo.role === "instructor" ? ["/instructor", "My courses"] : null;
   const initials = demo.profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U";
 
   return (
@@ -95,9 +96,7 @@ export function Header() {
               {link.label}
             </Link>
           ))}
-          <Link href="/apply" className="nav-link">
-            Teach
-          </Link>
+          {learningLink ? <Link href={learningLink[0]} className="nav-link" aria-current={pathname.startsWith(learningLink[0]) ? "page" : undefined}>{learningLink[1]}</Link> : !demo.signedIn ? <Link href="/apply" className="nav-link">Teach</Link> : null}
           {account ? <Link href="/notifications" className="relative ml-1 inline-flex h-10 w-10 items-center justify-center rounded-full text-inherit no-underline hover:bg-surface" aria-label={`Notifications, ${demo.unreadNotificationCount} unread`} title="Notifications">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
             {demo.unreadNotificationCount > 0 ? <span className="absolute right-0 top-0 inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{demo.unreadNotificationCount > 99 ? "99+" : demo.unreadNotificationCount}</span> : null}
@@ -137,9 +136,7 @@ export function Header() {
               {link.label}
             </Link>
           ))}
-          <Link href="/apply" className="nav-link" onClick={() => setMenuPath(null)}>
-            Teach
-          </Link>
+          {learningLink ? <Link href={learningLink[0]} className="nav-link" onClick={() => setMenuPath(null)}>{learningLink[1]}</Link> : !demo.signedIn ? <Link href="/apply" className="nav-link" onClick={() => setMenuPath(null)}>Teach</Link> : null}
           {account ? <Link href="/notifications" className="nav-link flex items-center gap-2" onClick={() => setMenuPath(null)}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>Notifications{demo.unreadNotificationCount > 0 ? <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{demo.unreadNotificationCount > 99 ? "99+" : demo.unreadNotificationCount}</span> : null}</Link> : null}
           {account ? (
             <Link href={account.href} className="nav-link" onClick={() => setMenuPath(null)}>
@@ -260,8 +257,8 @@ export function Workspace({
               ["/profile", "Profile"],
             ]
           : [
-              ["/student", "Dashboard"],
-              ["/catalogue", "Catalogue"],
+              ["/student", "My courses"],
+              ["/catalogue", "Course catalogue"],
               ["/student/certificates", "Certificates"],
               [`/portfolio/${demo.profile.slug || "me"}`, "Portfolio"],
               ["/student/payments", "Payments"],
