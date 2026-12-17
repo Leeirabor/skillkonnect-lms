@@ -77,7 +77,7 @@ export function Dashboard() {
 
   return (
     <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Pick up where you left off or discover your next course.">
-      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link></div>
+      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link><Link className="btn btn-secondary" href="/student/cohorts">Tech cohorts</Link><Link className="btn btn-secondary" href="/student/growth">Career growth</Link><Link className="btn btn-secondary" href="/community">Community</Link></div>
       {demo.viewer.gate === "pending" ? <p className="notice mb-4">A parent or guardian still needs to confirm this account. You can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If they do not confirm within 14 days, the account is deleted.</p> : null}
       {demo.viewer.gate === "revoked" ? <p className="notice notice-bad mb-4">Guardian consent was revoked. Enrolment, payment and coursework stay closed until an administrator records consent again.</p> : null}
       {suspended ? <p className="notice notice-bad mb-4">This account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
