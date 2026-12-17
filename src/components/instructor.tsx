@@ -56,6 +56,8 @@ export function Builder({ slug }: { slug: string }) {
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? "");
   const [note, setNote] = useState("");
   const [moduleTitles, setModuleTitles] = useState<Record<string, string>>({});
+  const [newModuleTitle, setNewModuleTitle] = useState("");
+  const [newModuleWeek, setNewModuleWeek] = useState(String(Math.max(0, ...modules.map((item) => item.week)) + 1));
   if (!course) return <Workspace title="Course not found"><p>That course is not available.</p></Workspace>;
   const status = demo.courseStatus[slug];
   return (
@@ -98,6 +100,23 @@ export function Builder({ slug }: { slug: string }) {
         </section>
         <section className="stack">
           <h2 className="text-2xl">Modules and lessons</h2>
+          <form className="card stack" onSubmit={async (event) => {
+            event.preventDefault();
+            const result = await demo.createModule(slug, newModuleTitle.trim(), Number(newModuleWeek));
+            setNote(result.ok ? "Module created." : result.error);
+            if (result.ok) { setNewModuleTitle(""); setNewModuleWeek(String(Number(newModuleWeek) + 1)); }
+          }}>
+            <h3>Add a module / week</h3>
+            <label className="field">
+              <span>Module title</span>
+              <input value={newModuleTitle} onChange={(event) => setNewModuleTitle(event.target.value)} placeholder="e.g. Network fundamentals" required minLength={2} />
+            </label>
+            <label className="field">
+              <span>Week number</span>
+              <input type="number" min={1} max={52} value={newModuleWeek} onChange={(event) => setNewModuleWeek(event.target.value)} required />
+            </label>
+            <button className="btn btn-secondary" type="submit">Add module</button>
+          </form>
           {modules.map((mod) => (
             <article key={mod.id} className="card stack">
               <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
