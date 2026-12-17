@@ -475,6 +475,8 @@ export async function loadSnapshot() {
       avatarUrl: imageUrl(String(user?.profile_image_public_id ?? "")),
       location: user?.location ?? "",
       bio: user?.bio ?? "",
+      occupation: user?.occupation ?? "",
+      interests: Array.isArray(user?.interests) ? user.interests.map((item: unknown) => String(item)) : [],
       slug: user?.public_slug ?? "",
       subaccount: user?.paystack_subaccount ?? "",
       payoutBankCode: user?.payout_bank_code ?? "",
