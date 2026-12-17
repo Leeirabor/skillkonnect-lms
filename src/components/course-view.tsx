@@ -54,10 +54,10 @@ export function CourseView({ slug }: { slug: string }) {
         <p className="notice-warn notice mb-4">Staff preview. Learners cannot see this course while it is {status.replaceAll("_", " ")}.</p>
       ) : null}
       <div className="split">
-        <div className="stack">
+        <div className="stack order-2 md:order-1">
           <div className="flex flex-wrap gap-2">
             {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
-            {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
+            {course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
             {course.owner === "leenkonnect" ? <span className="badge badge-muted">Leenkonnect</span> : <span className="badge badge-outline">Outside instructor</span>}
           </div>
           <h1 className="text-3xl sm:text-4xl">{course.title}</h1>
@@ -113,8 +113,8 @@ export function CourseView({ slug }: { slug: string }) {
             </section>
           ) : null}
         </div>
-        <aside className="stack">
-          <div className="card stack">
+        <aside className="stack order-1 md:order-2">
+          <div id="course-enrolment" className="card stack">
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
             {staff ? <p className="notice">Student accounts are required to enrol.</p> : null}
@@ -136,7 +136,8 @@ export function CourseView({ slug }: { slug: string }) {
                 Email a payment link to my guardian
               </button>
             ) : null}
-            {!staff && demo.signedIn && !waiting && course.priceNaira === 0 ? (
+            {!staff && demo.signedIn && !waiting && course.formats.includes("cohort") && !enrolled ? <Link className="btn btn-primary" href="/student/cohorts">View cohort options</Link> : null}
+            {!staff && demo.signedIn && !waiting && course.priceNaira === 0 && !course.formats.includes("cohort") ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
