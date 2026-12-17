@@ -2,7 +2,7 @@
 
 import { BulletList, Locked, Progress } from "@/components/bits";
 import { useDemo } from "@/lib/demo-store";
-import { lateRule, refunds, videoNote } from "@/lib/copy";
+import { lateRule, PASS_MARK, refunds, videoNote } from "@/lib/copy";
 import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } from "@/lib/format";
 import { canAccessLesson, nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
@@ -134,8 +134,9 @@ export function CourseHome({ slug }: { slug: string }) {
   const passedQuizzes = courseQuizzes.filter((item) => demo.quizzes[item.id]?.passed).length;
   const pendingQuizzes = courseQuizzes.length - passedQuizzes;
   const pendingAssignments = mine.filter((item) => {
-    const status = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId)?.status;
-    return status !== "graded";
+    const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+    const latest = row?.attempts[row.attempts.length - 1];
+    return row?.status !== "graded" || latest?.grade == null || recordedGrade(latest.grade, latest.penaltyPercent) < PASS_MARK;
   });
   const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
@@ -158,7 +159,9 @@ export function CourseHome({ slug }: { slug: string }) {
         {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
         {pendingAssignments.map((item) => {
           const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
-          return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : "Not submitted yet"}.</p>;
+          const latest = row?.attempts[row.attempts.length - 1];
+          const score = typeof latest?.grade === "number" ? recordedGrade(latest.grade, latest.penaltyPercent) : null;
+          return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : score !== null ? "Score " + score + "% / " + PASS_MARK + "% — resubmit to complete" : "Not submitted yet"}.</p>;
         })}
         {mine.length ? <details className="fold">
           <summary>Grades and instructor feedback</summary>
