@@ -55,26 +55,6 @@ export function Dashboard() {
     .map((course) => ({ course, score: preferenceTerms.reduce((score, term) => score + ([course.title, course.summary, course.category, course.instructorName].some((value) => value.toLowerCase().includes(term)) ? 1 : 0), 0) + (preferredCategories.has(course.category.toLowerCase()) ? 1 : 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 6).map((item) => item.course);
   const suspended = demo.accountStatus === "suspended";
-  const pending = demo.assignments.filter((item) => {
-    const enrolled = mine.some((row) => row.courseSlug === item.courseSlug);
-    if (!enrolled) return false;
-    const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId);
-    return !submission || submission.status === "revision_requested";
-  });
-  const grades = [
-    ...Object.values(demo.quizzes).map((attempt) => {
-      const quiz = demo.quizList.find((item) => item.id === attempt.quizId);
-      return { id: attempt.quizId, label: quiz?.title ?? "Quiz", detail: `${attempt.scorePercent}% · ${attempt.passed ? "Pass" : "Fail"}`, href: `/learn/${quiz?.courseSlug}/quiz/${attempt.quizId}` };
-    }),
-    ...demo.submissions
-      .filter((item) => item.studentId === demo.viewerId && item.status === "graded")
-      .map((item) => {
-        const assignment = demo.assignments.find((row) => row.id === item.assignmentId);
-        const grade = item.attempts.at(-1)?.grade;
-        return { id: item.id, label: assignment?.title ?? "Assignment", detail: grade != null ? `${grade} · Graded` : "Graded", href: `/learn/${assignment?.courseSlug}/assignment/${item.assignmentId}` };
-      }),
-  ];
-
   return (
     <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Pick up where you left off or discover your next course.">
       <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link><Link className="btn btn-secondary" href="/student/cohorts">Tech cohorts</Link><Link className="btn btn-secondary" href="/student/growth">Career growth</Link><Link className="btn btn-secondary" href="/community">Community</Link></div>
@@ -89,12 +69,35 @@ export function Dashboard() {
             {mine.map((enrolment) => {
               const course = demo.getCourse(enrolment.courseSlug);
               const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
+              const courseQuizzes = demo.quizList.filter((quiz) => quiz.courseSlug === enrolment.courseSlug);
+              const courseAssignments = demo.assignments.filter((assignment) => assignment.courseSlug === enrolment.courseSlug);
               if (!course) return null;
               return <article key={enrolment.id} className="card stack">
                 <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
                 <div className="flex flex-wrap gap-1">{accessBadges(enrolment, course.priceNaira)}</div>
                 <h3 className="text-base">{course.title}</h3>
                 <Progress value={progressPercent(enrolment.courseSlug, demo.completed, demo.curricula)} />
+                {(courseQuizzes.length > 0 || courseAssignments.length > 0) ? (
+                  <div className="stack border-t pt-3">
+                    <h4 className="text-sm font-semibold">Coursework status</h4>
+                    {courseQuizzes.map((quiz) => {
+                      const attempt = demo.quizzes[quiz.id];
+                      return <div key={quiz.id} className="flex items-center justify-between gap-2 text-sm">
+                        <Link href={`/learn/${course.slug}/quiz/${quiz.id}`}>{quiz.title}</Link>
+                        <span className="text-muted">{attempt ? `${attempt.scorePercent}% · ${attempt.passed ? "Passed" : "Not passed"}` : "Not attempted"}</span>
+                      </div>;
+                    })}
+                    {courseAssignments.map((assignment) => {
+                      const submission = demo.submissions.find((item) => item.assignmentId === assignment.id && item.studentId === demo.viewerId);
+                      const grade = submission?.attempts.at(-1)?.grade;
+                      const label = !submission ? "Not submitted" : submission.status === "graded" ? (grade != null ? `Graded · ${grade}` : "Graded") : submission.status === "revision_requested" ? "Revision requested" : submission.status === "submitted" ? "Awaiting review" : submission.status.replaceAll("_", " ");
+                      return <div key={assignment.id} className="flex items-center justify-between gap-2 text-sm">
+                        <Link href={`/learn/${course.slug}/assignment/${assignment.id}`}>{assignment.title}</Link>
+                        <span className="text-muted">{label}</span>
+                      </div>;
+                    })}
+                  </div>
+                ) : null}
                 <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{next ? "Continue learning" : "Review course"}</Link>
               </article>;
             })}
@@ -123,31 +126,8 @@ export function Dashboard() {
         </section>
         <section className="grid gap-4 lg:grid-cols-2">
           <article className="card stack">
-            <h2>Pending assignments</h2>
-            {pending.length === 0 ? <p>Nothing waiting.</p> : null}
-            <ul className="stack">
-              {pending.map((item) => (
-                <li key={item.id}>
-                  <Link href={`/learn/${item.courseSlug}/assignment/${item.id}`}>{item.title}</Link>
-                  <span className="block text-sm text-muted">{item.due ? `Due ${formatWhen(item.due)}` : "Due after you enrol"}</span>
-                </li>
-              ))}
-            </ul>
-          </article>
-          <article className="card stack">
             <h2>Cohorts</h2>
             <p>Join an instructor-led programme, follow live sessions and work with a cohort.</p><Link className="btn btn-secondary" href="/student/cohorts">Explore tech cohorts</Link>
-          </article>
-          <article className="card stack">
-            <h2>Recent grades and feedback</h2>
-            <ul className="stack">
-              {grades.map((grade) => (
-                <li key={grade.id}>
-                  <Link href={grade.href}>{grade.label}</Link>
-                  <span className="block text-sm text-muted">{grade.detail}</span>
-                </li>
-              ))}
-            </ul>
           </article>
           <article className="card stack">
             <h2>Lab guides</h2>
