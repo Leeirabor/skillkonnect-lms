@@ -282,11 +282,16 @@ on conflict (id) do nothing;
 insert into cohort_sessions(id,cohort_id,title,starts_at,ends_at,location,session_type,notes)
 select c.id || '-s' || d.n,c.id,
        'Live class ' || d.n,
-       c.starts_at + (d.n-1) * interval '3 days' + interval '17 hours',
-       c.starts_at + (d.n-1) * interval '3 days' + interval '18 hours 30 minutes',
+       date_trunc('day',c.starts_at) + d.day_offset * interval '1 day' + d.start_time::time,
+       date_trunc('day',c.starts_at) + d.day_offset * interval '1 day' + d.start_time::time + interval '90 minutes',
        'Online','live','Meeting details will be shared by the assigned instructor.'
-from cohorts c cross join (values (1),(2),(3),(4)) d(n)
-where c.id in ('cohort-web-2026-12','cohort-python-2026-12','cohort-data-2026-12','cohort-cloud-2026-12','cohort-security-2026-12')
+from cohorts c join (values
+  ('cohort-web-2026-12',1,4,'17:00'),('cohort-web-2026-12',2,6,'17:00'),('cohort-web-2026-12',3,11,'17:00'),('cohort-web-2026-12',4,13,'17:00'),
+  ('cohort-python-2026-12',1,3,'17:00'),('cohort-python-2026-12',2,5,'17:00'),('cohort-python-2026-12',3,10,'17:00'),('cohort-python-2026-12',4,12,'17:00'),
+  ('cohort-data-2026-12',1,4,'19:00'),('cohort-data-2026-12',2,7,'17:00'),('cohort-data-2026-12',3,11,'19:00'),('cohort-data-2026-12',4,14,'17:00'),
+  ('cohort-cloud-2026-12',1,3,'19:00'),('cohort-cloud-2026-12',2,6,'19:00'),('cohort-cloud-2026-12',3,10,'19:00'),('cohort-cloud-2026-12',4,13,'19:00'),
+  ('cohort-security-2026-12',1,1,'10:00'),('cohort-security-2026-12',2,5,'19:00'),('cohort-security-2026-12',3,8,'10:00'),('cohort-security-2026-12',4,12,'19:00')
+) as d(cohort_id,n,day_offset,start_time) on c.id=d.cohort_id
 on conflict (id) do nothing;
 
 -- All tables are accessed only through the service actor; student-facing queries are scoped in server code.
