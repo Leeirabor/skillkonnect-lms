@@ -14,7 +14,7 @@ export function Metrics() {
   return (
     <div className="stack">
       <p className="notice">Counts from this database. They are not a claim about a wider market.</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {demo.metrics.map((item) => (
           <article key={item.label} className="card">
             <h3 className="text-base">{item.label}</h3>
@@ -53,14 +53,17 @@ export function AdminHome() {
   const courseRevenue = paidTransactions.reduce((sum, item) => sum + item.amountNaira, 0);
   const instructorEarnings = paidTransactions.reduce((sum, item) => sum + item.instructorShare, 0);
   const platformShare = paidTransactions.reduce((sum, item) => sum + item.platformShare, 0);
+  const vatCollected = paidTransactions.reduce((sum, item) => sum + item.vatNaira, 0);
+  const platformNet = platformShare - vatCollected;
   return (
     <Workspace title="Administration" lede="Financial and learning performance across SkillKonnect. Figures are based on recorded platform data.">
       <div className="stack">
         <Metrics />
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <article className="card"><h2 className="text-base">Gross course sales</h2><p className="font-display text-2xl">{naira(courseRevenue)}</p><p className="hint">Paid individual course purchases; excludes subscriptions and refunded transactions.</p></article>
-          <article className="card"><h2 className="text-base">Instructor share (70%)</h2><p className="font-display text-2xl">{naira(instructorEarnings)}</p><p className="hint">Recorded instructor share from paid course sales.</p></article>
-          <article className="card"><h2 className="text-base">Platform share (30%)</h2><p className="font-display text-2xl">{naira(platformShare)}</p><p className="hint">Recorded SkillKonnect share from paid course sales.</p></article>
+          <article className="card"><h2 className="text-base">Instructor share (70%)</h2><p className="font-display text-2xl">{naira(instructorEarnings)}</p><p className="hint">70% of net price for instructor-led course sales, before provider fees.</p></article>
+          <article className="card"><h2 className="text-base">Platform allocation (excl. VAT)</h2><p className="font-display text-2xl">{naira(platformNet)}</p><p className="hint">Includes Leenkonnect-owned course proceeds and instructor-course commission.</p></article>
+          <article className="card"><h2 className="text-base">VAT collected</h2><p className="font-display text-2xl">{naira(vatCollected)}</p><p className="hint">VAT recorded on paid course purchases.</p></article>
           <article className="card"><h2 className="text-base">Active course enrolments</h2><p className="font-display text-2xl">{demo.enrolments.filter((item) => item.status !== "refunded").length}</p><p className="hint">Unique enrolment records, excluding refunds.</p></article>
           <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Cohort scheduling and performance tracking are not yet active.</p></article>
         </section>
