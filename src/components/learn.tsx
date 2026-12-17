@@ -132,6 +132,7 @@ export function CourseHome({ slug }: { slug: string }) {
   const courseLessons = (demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons);
   const completedLessons = courseLessons.filter((lesson) => demo.completed.includes(lesson.id)).length;
   const passedQuizzes = courseQuizzes.filter((item) => demo.quizzes[item.id]?.passed).length;
+  const pendingQuizzes = courseQuizzes.length - passedQuizzes;
   const pendingAssignments = mine.filter((item) => {
     const status = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId)?.status;
     return status !== "graded";
@@ -151,7 +152,7 @@ export function CourseHome({ slug }: { slug: string }) {
         <h2 className="text-lg font-bold">Course checklist</h2>
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           <li>{completedLessons === courseLessons.length ? "✓" : "○"} Lessons: {completedLessons}/{courseLessons.length}</li>
-          <li>{passedQuizzes === courseQuizzes.length ? "✓" : "○"} Quizzes passed: {passedQuizzes}/{courseQuizzes.length}</li>
+          <li>{pendingQuizzes === 0 ? "✓" : "○"} Quizzes passed: {passedQuizzes}/{courseQuizzes.length}{pendingQuizzes ? " · " + pendingQuizzes + " left" : ""}</li>
           <li>{pendingAssignments.length === 0 ? "✓" : "○"} Graded tasks: {mine.length - pendingAssignments.length}/{mine.length}</li>
         </ul>
         {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
@@ -159,6 +160,20 @@ export function CourseHome({ slug }: { slug: string }) {
           const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
           return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : "Not submitted yet"}.</p>;
         })}
+        {mine.length ? <details className="fold">
+          <summary>Grades and instructor feedback</summary>
+          <div className="stack pt-3">
+            {mine.map((item) => {
+              const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+              const latest = row?.attempts[row.attempts.length - 1];
+              return <div key={item.id} className="text-sm">
+                <p className="font-semibold">{item.title}</p>
+                <p className="text-muted">{row?.status ? row.status.replaceAll("_", " ") : "Not submitted"}{typeof latest?.grade === "number" ? " · " + latest.grade + "%" : ""}</p>
+                {latest?.feedback ? <p>{latest.feedback}</p> : null}
+              </div>;
+            })}
+          </div>
+        </details> : null}
         {certificate ? <Link className="btn btn-primary self-start" href="/student">View certificate</Link> : progress === 100 ? <button type="button" className="btn btn-primary self-start" onClick={async () => { const result = await demo.completeCourse(slug); setCompletionMessage(result.ok ? "Course completed. Your certificate is available in your learner dashboard." : result.error); }}>Complete course</button> : null}
         {completionMessage ? <p className="text-sm" role="status">{completionMessage}</p> : null}
       </section> : null}
