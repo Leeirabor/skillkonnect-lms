@@ -8,7 +8,7 @@ import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, ma
 type Cohort = {
   id:string; name:string; courseSlug:string; courseTitle:string; description:string; status:string;
   startsAt:string; endsAt:string; closesAt:string; capacity:number; learnerCount:number;
-  instructorId:string; instructorName:string; timezone:string;
+  instructorId:string; instructorName:string; managerId:string; managerName:string; timezone:string;
   schedule:{day:string;time:string;durationMinutes:number}[]; sessionCount:number; joined:boolean;
 };
 type Staff = {id:string;name:string;role:string};
@@ -50,7 +50,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
         </div>
         {data.role==="admin"?<div className="grid gap-2 sm:grid-cols-3">
           <label className="field"><span>Instructor</span><select value={instructors[c.id]??c.instructorId} onChange={e=>setInstructors(v=>({...v,[c.id]:e.target.value}))}><option value="">Unassigned</option>{staff.filter(s=>s.role==="instructor").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          <label className="field"><span>Cohort manager</span><select value={managers[c.id]??""} onChange={e=>setManagers(v=>({...v,[c.id]:e.target.value}))}><option value="">Unassigned</option>{staff.filter(s=>s.role==="course_manager"||s.role==="admin").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="field"><span>Cohort manager</span><select value={managers[c.id]??c.managerId} onChange={e=>setManagers(v=>({...v,[c.id]:e.target.value}))}><option value="">Unassigned</option>{staff.filter(s=>s.role==="course_manager"||s.role==="admin").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <button className="btn btn-secondary self-end" disabled={busy} onClick={()=>assign(c.id)}>Save staff</button>
         </div>:null}
       </article>)}
