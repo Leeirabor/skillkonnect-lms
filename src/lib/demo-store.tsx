@@ -8,6 +8,7 @@ import {
   cancelAction,
   checkoutAction,
   createCourseAction,
+  createQuizAction,
   courseImageAction,
   demoRoleAction,
   enrolAction,
@@ -101,6 +102,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
       return result;
     },
     playback: (lessonId: string, quality: "480" | "720") => playbackAction(lessonId, quality),
+    createQuiz: (slug: string, title: string, passMark: number, lessonId?: string) => run(createQuizAction(slug, title, passMark, lessonId)),
     addQuestion: (quizId: string, prompt: string, kind: "multiple_choice" | "true_false") => run(questionAction(quizId, prompt, kind)),
     addTask: (slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") => run(taskAction(slug, title, instructions, dueDays, moduleId, kind)),
     setCourseStatus: (slug: string, status: string) => run(statusAction(slug, status)),
