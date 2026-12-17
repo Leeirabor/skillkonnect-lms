@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     const certs = await certResponse.json() as { keys?: Array<Record<string, unknown> & { kid?: string }> };
     const jwk = certs.keys?.find((key) => key.kid === header.kid);
     if (!jwk) return redirect(request, "google_token_invalid");
-    const publicKey = createPublicKey({ key: jwk, format: "jwk" });
+    const publicKey = createPublicKey({ key: jwk as JsonWebKey, format: "jwk" });
     const validSignature = verifySignature("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), publicKey, Buffer.from(parts[2], "base64url"));
     const now = Math.floor(Date.now() / 1000);
     if (!validSignature ||
