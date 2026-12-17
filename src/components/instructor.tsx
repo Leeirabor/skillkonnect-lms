@@ -627,6 +627,7 @@ export function Earnings() {
   const gross = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amountNaira, 0);
   const instructorShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.instructorShare, 0);
   const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
+  const nextEligibility = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn).map((item) => item.eligibleOn).sort()[0];
   return (
     <Workspace title="Earnings" lede="Individual course purchases only. 70% is recorded for the instructor and 30% for SkillKonnect. Subscriptions are not split.">
       <div className="stack">
@@ -648,6 +649,7 @@ export function Earnings() {
         <section className="card stack">
           <h2>Instructor payout status</h2>
           <p className="hint">Payouts become eligible 7 days after a learner earns a course-completion certificate. They are processed monthly, with a ₦5,000 minimum balance.</p>
+          <div className="rounded-xl bg-surface p-3"><p className="text-sm text-muted">Next payout eligibility</p><p className="font-display text-2xl">{nextEligibility ? formatDate(nextEligibility) : "Not scheduled yet"}</p><p className="hint">This is the earliest recorded earnings eligibility date, not a guaranteed transfer date. Payouts are initiated by SkillKonnect after the minimum balance is met.</p></div>
           {demo.payouts.length === 0 ? <p>No payouts have been processed yet.</p> : null}
           {demo.payouts.map((item) => (
             <article key={item.id} className="border-t pt-3">
