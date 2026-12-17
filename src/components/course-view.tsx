@@ -58,7 +58,7 @@ export function CourseView({ slug }: { slug: string }) {
           <h1 className="text-3xl sm:text-4xl">{course.title}</h1>
           <p className="lede">{course.description}</p>
           <p className="text-sm font-semibold">
-            {course.level} · {course.duration} · {course.category}
+            {course.level} · {course.duration} · {course.category} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
           </p>
           <section className="card stack">
             <h2>What you should be able to do</h2>
