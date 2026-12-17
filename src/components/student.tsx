@@ -136,7 +136,7 @@ export function Dashboard() {
           </article>
           <article className="card stack">
             <h2>Cohorts</h2>
-            <p>Cohort courses are not open yet. Your courses are self-paced.</p>
+            <p>Join an instructor-led programme, follow live sessions and work with a cohort.</p><Link className="btn btn-secondary" href="/student/cohorts">Explore tech cohorts</Link>
           </article>
           <article className="card stack">
             <h2>Recent grades and feedback</h2>
