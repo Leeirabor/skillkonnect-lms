@@ -1100,6 +1100,7 @@ export async function submitCourseReview(userId: string, slug: string, courseRat
   const user = await mustUser(userId);
   assertActive(user);
   if (user.role !== "student") throw new AppError("Only students can rate completed courses.");
+  await assertCanStudy(user);
   await assertEnrolled(user, slug);
   if (!Number.isInteger(courseRating) || courseRating < 1 || courseRating > 5) throw new AppError("Choose a course rating from 1 to 5 stars.");
   if (!Number.isInteger(instructorRating) || instructorRating < 1 || instructorRating > 5) throw new AppError("Choose an instructor rating from 1 to 5 stars.");
