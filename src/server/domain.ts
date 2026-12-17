@@ -17,6 +17,7 @@ type UserRow = {
   id: string;
   email: string;
   password_hash: string;
+  google_sub?: string | null;
   name: string;
   role: string;
   status: string;
@@ -140,6 +141,26 @@ export async function loginAccount(input: { email: string; password: string; ip:
   const user = rows[0];
   if (!user || !(await verifyPassword(input.password, user.password_hash))) throw new AppError("That email and password do not match.");
   await audit(user.name, "Logged in", user.email);
+  return saveSession(user.id);
+}
+
+export async function loginWithGoogle(emailInput: string, googleSubject: string) {
+  const email = emailInput.trim().toLowerCase();
+  if (!validEmail(email) || !googleSubject) throw new AppError("Google did not provide a valid account.");
+  await ensureSeed();
+  const rows = await asActor(service, () => sql<{ id: string; name: string; role: string; status: string; google_sub: string | null }>(
+    "select id, name, role, status, google_sub from users where email = $1",
+    [email],
+  ));
+  const user = rows[0];
+  if (!user) throw new AppError("No SkillKonnect account uses this Google email yet. Create an account with your email first.");
+  if (user.status !== "active") throw new AppError("This account is not active. Contact SkillKonnect support.");
+  if (user.google_sub && user.google_sub !== googleSubject) throw new AppError("This account is already linked to a different Google account.");
+  await asActor(service, () => sql(
+    "update users set google_sub = $2, email_verified_at = coalesce(email_verified_at, now()) where id = $1",
+    [user.id, googleSubject],
+  ));
+  await audit(user.name, "Logged in with Google", email);
   return saveSession(user.id);
 }
 
