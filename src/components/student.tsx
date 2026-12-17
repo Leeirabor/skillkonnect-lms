@@ -72,12 +72,15 @@ export function Dashboard() {
               const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
               const courseQuizzes = demo.quizList.filter((quiz) => quiz.courseSlug === enrolment.courseSlug);
               const courseAssignments = demo.assignments.filter((assignment) => assignment.courseSlug === enrolment.courseSlug);
+              const attemptedQuizCount = courseQuizzes.filter((quiz) => Boolean(demo.quizzes[quiz.id])).length;
+              const submittedAssignmentCount = courseAssignments.filter((assignment) => demo.submissions.some((item) => item.assignmentId === assignment.id && item.studentId === demo.viewerId && item.attempts.length > 0)).length;
               if (!course) return null;
               return <article key={enrolment.id} className="card stack">
                 <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
                 <div className="flex flex-wrap gap-1">{accessBadges(enrolment, course.priceNaira)}</div>
                 <h3 className="text-base">{course.title}</h3>
                 <Progress value={progressPercent(enrolment.courseSlug, demo.completed, demo.curricula)} />
+                {(courseQuizzes.length > 0 || courseAssignments.length > 0) ? <p className="text-xs text-muted">Quizzes attempted: {attemptedQuizCount}/{courseQuizzes.length} · Assignments submitted: {submittedAssignmentCount}/{courseAssignments.length}</p> : null}
                 {(courseQuizzes.length > 0 || courseAssignments.length > 0) ? (
                   <div className="stack border-t pt-3">
                     <h4 className="text-sm font-semibold">Coursework status</h4>
