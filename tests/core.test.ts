@@ -288,7 +288,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
       title: "Payout test course", summary: "Course for payout test.", category: "IT support",
       priceNaira: 7500, subscriptionEligible: false, publish: true,
     });
-    await asActor(service, () => sql("update courses set instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
+    await asActor(service, () => sql("update courses set owner = 'instructor', instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
     await assert.rejects(
       beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" }),
       /marketplace approval/,
