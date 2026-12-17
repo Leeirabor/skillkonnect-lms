@@ -1,5 +1,6 @@
 import { renderCertificatePdf, renderCertificatePng } from "@/server/certificate-doc";
 import { certificateFile, userBySession } from "@/server/domain";
+import { apiFailure } from "@/server/api-response";
 import { cookies, headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
