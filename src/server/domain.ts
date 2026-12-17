@@ -8,6 +8,7 @@ import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBra
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { imageUrl, playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
+import { notifyCourseInstructor, notifyRoles, notifyUser } from "@/server/notifications";
 
 const service = { id: "", role: "service" };
 
@@ -212,6 +213,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   const user = await mustUser(userId);
   assertActive(user);
   assertVerified(user);
+  if (user.role !== "student") throw new AppError("Only student accounts can enrol in courses.");
   await assertCanStudy(user);
   const course = await mustCourse(slug);
   if (course.status !== "published") throw new AppError("That course is not in the catalogue.");
@@ -235,6 +237,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
+  if (user.role !== "student") throw new AppError("Only student accounts can purchase courses or subscriptions.");
   const gate = await accountGate(user);
   if ((gate === "pending" || gate === "revoked" || gate === "too_young") && input.payer !== "guardian") {
     throw new AppError("Only a parent or guardian can pay while this account is waiting for confirmation.");
@@ -1317,7 +1320,7 @@ export async function accountGate(user: UserRow | null): Promise<AccountGate> {
 }
 
 async function assertCanStudy(user: UserRow) {
-  if (user.role !== "student") return;
+  if (user.role !== "student") throw new AppError("This activity is available to student accounts only.");
   const gate = await accountGate(user);
   if (gate === "adult" || gate === "confirmed") return;
   throw new AppError("A parent or guardian needs to confirm this account before you can enrol, pay, or join a discussion. Until then you can browse and watch free previews.");
