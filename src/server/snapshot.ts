@@ -216,6 +216,7 @@ export async function loadSnapshot() {
   const scopedPayments = instructor && !staff ? payments.filter((row) => ownCourseSlugs.has(String(row.course_slug))) : payments;
   const scopedEnrolments = instructor && !staff ? enrolments.filter((row) => ownCourseSlugs.has(String(row.course_slug)) || row.user_id === userId) : enrolments;
   const enrolByCourse = new Map(scopedEnrolments.filter((row) => row.user_id === userId).map((row) => [String(row.course_slug), iso(row.started_on)]));
+  const viewerCourseAccess = new Set(enrolments.filter((row) => row.user_id === userId && row.status !== "refunded").map((row) => String(row.course_slug)));
 
   const curricula: Record<
     string,
@@ -253,28 +254,31 @@ export async function loadSnapshot() {
       });
     const course = visibleCourses.find((item) => item.slug === mod.course_slug);
     const selfPaced = json<string[]>(course?.formats, []).includes("self_paced");
+    const canAccessCourse = staff || (instructor && course?.instructor_id === userId) || viewerCourseAccess.has(String(mod.course_slug));
     const lessons = lessonRows
       .filter((lesson) => lesson.module_id === mod.id)
       .map((lesson) => {
         const lessonIndex = courseLessons.findIndex((item) => item.id === lesson.id);
         const previousId = lessonIndex > 0 ? String(courseLessons[lessonIndex - 1].id) : "";
         const locked = role === "student" && selfPaced && Boolean(previousId) && !progress.some((item) => item.lesson_id === previousId);
+        const canAccessLesson = canAccessCourse || Boolean(lesson.preview);
+        const accessMessage = "Enrol in this course to unlock the lesson content.";
         return ({
         id: String(lesson.id),
         title: String(lesson.title),
         minutes: Number(lesson.minutes),
         kind: String(lesson.kind),
         objective: String(lesson.objective),
-        paragraphs: locked ? ["Complete the previous lesson to unlock this lesson."] : gate === "pending" && !lesson.preview ? ["This lesson opens after a parent or guardian confirms the account."] : json<string[]>(lesson.paragraphs, []),
+        paragraphs: locked ? ["Complete the previous lesson to unlock this lesson."] : gate === "pending" && !lesson.preview ? ["This lesson opens after a parent or guardian confirms the account."] : canAccessLesson ? json<string[]>(lesson.paragraphs, []) : [accessMessage],
         videoMinutes: lesson.video_minutes == null ? undefined : Number(lesson.video_minutes),
-        hasVideo: locked || (gate === "pending" && !lesson.preview) ? false : Boolean(lesson.video_public_id),
+        hasVideo: locked || (gate === "pending" && !lesson.preview) || !canAccessLesson ? false : Boolean(lesson.video_public_id),
         preview: Boolean(lesson.preview),
         locked,
-        resources: locked || (gate === "pending" && !lesson.preview) ? [] : resourceRows.filter((resource) => resource.lesson_id === lesson.id).map((resource) => ({ id: String(resource.id), title: String(resource.title), fileName: String(resource.file_name) })),
-        lab: locked || (gate === "pending" && !lesson.preview) ? undefined : (lesson.lab_title || json<string[]>(lesson.lab_steps, []).length) ? { title: String(lesson.lab_title), file: String(lesson.lab_file ?? ""), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
-        quizId: !locked && lesson.quiz_id ? String(lesson.quiz_id) : undefined,
-        assignmentId: !locked && lesson.assignment_id ? String(lesson.assignment_id) : undefined,
-        check: locked || (gate === "pending" && !lesson.preview) ? undefined : lesson.check_prompt ? { prompt: String(lesson.check_prompt), answer: String(lesson.check_answer) } : undefined,
+        resources: locked || (gate === "pending" && !lesson.preview) || !canAccessLesson ? [] : resourceRows.filter((resource) => resource.lesson_id === lesson.id).map((resource) => ({ id: String(resource.id), title: String(resource.title), fileName: String(resource.file_name) })),
+        lab: locked || (gate === "pending" && !lesson.preview) || !canAccessLesson ? undefined : (lesson.lab_title || json<string[]>(lesson.lab_steps, []).length) ? { title: String(lesson.lab_title), file: String(lesson.lab_file ?? ""), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
+        quizId: !locked && canAccessCourse && lesson.quiz_id ? String(lesson.quiz_id) : undefined,
+        assignmentId: !locked && canAccessCourse && lesson.assignment_id ? String(lesson.assignment_id) : undefined,
+        check: locked || (gate === "pending" && !lesson.preview) || !canAccessLesson ? undefined : lesson.check_prompt ? { prompt: String(lesson.check_prompt), answer: String(lesson.check_answer) } : undefined,
       });
       });
     const bucket = curricula[String(mod.course_slug)] ?? [];
@@ -286,19 +290,25 @@ export async function loadSnapshot() {
     .filter((quiz) => slugs.includes(String(quiz.course_slug)))
     .map((quiz) => {
       const questions = json<QuizQuestion[]>(quiz.questions, []);
-      const reveal = staff || instructor || attempted.has(String(quiz.id));
+      const quizCourse = visibleCourses.find((course) => course.slug === quiz.course_slug);
+      const canAccessQuiz = staff || (instructor && quizCourse?.instructor_id === userId) || viewerCourseAccess.has(String(quiz.course_slug));
+      const reveal = staff || (instructor && quizCourse?.instructor_id === userId) || attempted.has(String(quiz.id));
       return {
         id: String(quiz.id),
         courseSlug: String(quiz.course_slug),
         title: String(quiz.title),
         passMark: Number(quiz.pass_mark),
         note: String(quiz.note ?? ""),
-        questions: gate === "pending" ? [] : reveal ? questions : publicQuestions(questions),
+        questions: gate === "pending" || !canAccessQuiz ? [] : reveal ? questions : publicQuestions(questions),
       };
     });
 
   const assignments = taskRows
-    .filter((task) => slugs.includes(String(task.course_slug)))
+    .filter((task) => slugs.includes(String(task.course_slug)) && (
+      staff ||
+      (instructor && visibleCourses.some((course) => course.slug === task.course_slug && course.instructor_id === userId)) ||
+      viewerCourseAccess.has(String(task.course_slug))
+    ))
     .map((task) => ({
       id: String(task.id),
       courseSlug: String(task.course_slug),
