@@ -82,12 +82,12 @@ export async function seedCohortFoundation() {
     if (course.slug === "cloud-devops-cohort") {
       await sql(
         `insert into assignments(id,course_slug,module_id,kind,title,objective,instructions,due_days)
-         values($1,$2,$3,'lab',$4,$5,$6::jsonb,14) on conflict(id) do nothing`,
+         values($1,$2,$3,'lab',$4,$5,$6::jsonb,30) on conflict(id) do nothing`,
         ["cloud-devops-cohort-linux-lab",course.slug,moduleId,"Guided lab: Linux command-line and system checks","Demonstrate safe Linux file, process and disk inspection.",JSON.stringify(["Use a Linux lab environment provided for this course.","List files and inspect a directory structure.","Inspect running processes and available disk space.","Record the commands used and explain the results."])],
       );
       await sql(
         `insert into assignments(id,course_slug,module_id,kind,title,objective,instructions,due_days)
-         values($1,$2,$3,'assignment',$4,$5,$6::jsonb,14) on conflict(id) do nothing`,
+         values($1,$2,$3,'assignment',$4,$5,$6::jsonb,30) on conflict(id) do nothing`,
         ["cloud-devops-cohort-network-assignment",course.slug,moduleId,"Assignment: cloud networking and DNS plan","Explain how an application reaches a service in a cloud environment.",JSON.stringify(["Draw a simple application-to-cloud-service network flow.","Identify DNS, IP addresses, ports and security boundaries.","Explain how a firewall rule affects connectivity.","Submit your diagram and a short explanation."])],
       );
     }
