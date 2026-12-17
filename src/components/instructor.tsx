@@ -444,8 +444,9 @@ export function SubmissionQueue() {
   const demo = useDemo();
   const [filter, setFilter] = useState("all");
   const rows = demo.submissions.filter((item) => filter === "all" || item.status === filter);
+  const queueHref = demo.role === "course_manager" ? "/manage/submissions" : "/instructor/submissions";
   return (
-    <Workspace title="Submissions" lede="Review queue for the sample instructor. Grading updates the learner’s record in this browser.">
+    <Workspace title="Assignment and lab submissions" lede={demo.role === "course_manager" ? "Review work submitted by learners in cohorts assigned to you." : "Review assignments and guided lab work submitted by learners on your courses."}>
       <label className="field mb-4 max-w-xs">
         <span>Status</span>
         <select value={filter} onChange={(event) => setFilter(event.target.value)}>
@@ -465,12 +466,9 @@ export function SubmissionQueue() {
                 <StatusBadge status={item.status} />
               </div>
               <h2>{assignment?.title}</h2>
-              <p>
-                {demo.names[item.studentId]} · {demo.getCourse(assignment?.courseSlug ?? "")?.title}
-              </p>
-              <Link className="btn btn-primary" href={`/instructor/submissions/${item.id}`}>
-                Review
-              </Link>
+              <p className="text-sm text-muted">{assignment?.kind === "lab" ? "Guided lab" : assignment?.kind === "capstone" ? "Capstone" : "Assignment"}</p>
+              <p>{demo.names[item.studentId]} · {demo.getCourse(assignment?.courseSlug ?? "")?.title}</p>
+              <Link className="btn btn-primary" href={`${queueHref}/${item.id}`}>Review and grade</Link>
             </li>
           );
         })}
@@ -485,25 +483,29 @@ export function GradeView({ id }: { id: string }) {
   const [grade, setGrade] = useState("80");
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
-  if (!submission) return <Workspace title="Submission not found"><p>It may have been cleared by Reset.</p></Workspace>;
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  if (!submission) return <Workspace title="Submission not found"><p>It may have been cleared or you may not manage the cohort that owns this submission.</p><Link className="btn btn-secondary" href={demo.role === "course_manager" ? "/manage/submissions" : "/instructor/submissions"}>Back to submissions</Link></Workspace>;
   const assignment = demo.getAssignment(submission.assignmentId);
   const latest = submission.attempts.at(-1);
   return (
-    <Workspace title="Grade submission" lede={assignment?.title}>
+    <Workspace title={assignment?.kind === "lab" ? "Grade guided lab" : "Grade assignment"} lede={assignment?.title}>
       <div className="stack">
-        <p>
-          {demo.names[submission.studentId]} · <StatusBadge status={submission.status} />
-        </p>
+        <Link className="text-sm font-semibold text-link" href={demo.role === "course_manager" ? "/manage/submissions" : "/instructor/submissions"}>← Back to submissions</Link>
+        <p>{demo.names[submission.studentId]} · {demo.getCourse(assignment?.courseSlug ?? "")?.title} · <StatusBadge status={submission.status} /></p>
+        {assignment?.objective ? <p>{assignment.objective}</p> : null}
+        {assignment?.instructions?.length ? <ul className="bullets">{assignment.instructions.map((line) => <li key={line}>{line}</li>)}</ul> : null}
         {latest ? (
           <article className="card stack">
-            <p>{latest.text}</p>
-            {latest.fileName ? <p className="hint">File name: {latest.fileName}</p> : null}
+            <p>{latest.text || "No written response supplied."}</p>
+            {latest.fileName ? <p className="hint"><a href={`/api/files/${latest.id}`}>Download {latest.fileName}</a></p> : null}
+            {latest.linkUrl ? <p className="hint"><a href={latest.linkUrl} target="_blank" rel="noreferrer">Open submitted link</a></p> : null}
             {latest.daysLate > 0 ? <p>{latest.daysLate} days late · {latest.penaltyPercent}% penalty will apply to the mark you enter.</p> : <p>On time.</p>}
           </article>
         ) : null}
         <form
           className="card stack"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
             const mark = Number(grade);
             if (!feedback.trim()) {
@@ -514,8 +516,11 @@ export function GradeView({ id }: { id: string }) {
               setError("Enter a mark from 0 to 100.");
               return;
             }
-            demo.gradeSubmission(id, "graded", feedback.trim(), mark);
-            setError("");
+            setSaving(true);
+            const result = await demo.gradeSubmission(id, "graded", feedback.trim(), mark);
+            setSaving(false);
+            setError(result.ok ? "" : result.error);
+            setNotice(result.ok ? "Grade saved and learner notified." : "");
           }}
         >
           <label className="field">
@@ -527,19 +532,25 @@ export function GradeView({ id }: { id: string }) {
             <textarea value={feedback} onChange={(event) => setFeedback(event.target.value)} />
           </label>
           {error ? <p className="error" role="alert">{error}</p> : null}
+          {notice ? <p className="notice" role="status">{notice}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-primary" type="submit">
-              Mark graded
+            <button className="btn btn-primary" type="submit" disabled={saving}>
+              {saving ? "Saving…" : "Save grade"}
             </button>
             <button
               className="btn btn-secondary"
               type="button"
-              onClick={() => {
+              disabled={saving}
+              onClick={async () => {
                 if (!feedback.trim()) {
                   setError("Say what should change.");
                   return;
                 }
-                demo.gradeSubmission(id, "revision_requested", feedback.trim());
+                setSaving(true);
+                const result = await demo.gradeSubmission(id, "revision_requested", feedback.trim());
+                setSaving(false);
+                setError(result.ok ? "" : result.error);
+                setNotice(result.ok ? "Revision requested and learner notified." : "");
               }}
             >
               Request revision
