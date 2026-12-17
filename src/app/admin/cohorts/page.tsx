@@ -10,7 +10,7 @@ export default async function Page() {
   const [data,courses] = await Promise.all([loadCohortHub(),loadCohortCourseOptions()]);
   return <main className="wrap py-8"><div className="stack">
     <h1 className="font-display text-3xl">Cohort management</h1>
-    <p className="hint">Create and manage cohorts here. Assign an approved instructor and course manager, monitor enrolment and attendance, and manage each cohort's status.</p>
+    <p className="hint">Create and manage cohorts here. Assign an approved instructor and course manager, monitor enrolment and attendance, and manage each cohort&apos;s status.</p>
     <CreateCohortForm courses={courses}/>
     <CohortHub data={data} staff={data.staff}/>
   </div></main>;
