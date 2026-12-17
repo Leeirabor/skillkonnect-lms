@@ -28,9 +28,45 @@ export function Metrics() {
 }
 
 export function AdminHome() {
+  const demo = useDemo();
+  const paidTransactions = demo.transactions.filter((item) => item.status === "paid" && item.kind === "course");
+  const courseRows = demo.courses.map((course) => ({
+    ...course,
+    learners: demo.enrolments.filter((item) => item.courseSlug === course.slug && item.status !== "refunded").length,
+    revenue: paidTransactions.filter((item) => item.courseSlug === course.slug).reduce((sum, item) => sum + item.amountNaira, 0),
+  })).sort((a, b) => b.learners - a.learners);
+  const instructorRows = demo.users.filter((user) => user.role === "instructor").map((user) => {
+    const owned = demo.courses.filter((course) => course.instructorId === user.id);
+    const slugs = new Set(owned.map((course) => course.slug));
+    return {
+      id: user.id,
+      name: user.name,
+      courses: owned.length,
+      learners: demo.enrolments.filter((item) => slugs.has(item.courseSlug) && item.status !== "refunded").length,
+      revenue: paidTransactions.filter((item) => item.courseSlug && slugs.has(item.courseSlug)).reduce((sum, item) => sum + item.amountNaira, 0),
+    };
+  }).sort((a, b) => b.learners - a.learners);
+  const courseRevenue = paidTransactions.reduce((sum, item) => sum + item.amountNaira, 0);
   return (
-    <Workspace title="Administration" lede="Live counts from this database.">
-      <Metrics />
+    <Workspace title="Administration" lede="Financial and learning performance across SkillKonnect. Figures are based on recorded platform data.">
+      <div className="stack">
+        <Metrics />
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <article className="card"><h2 className="text-base">Course sales revenue</h2><p className="font-display text-2xl">{naira(courseRevenue)}</p><p className="hint">Paid individual course purchases; excludes subscriptions and refunds.</p></article>
+          <article className="card"><h2 className="text-base">Active course enrolments</h2><p className="font-display text-2xl">{demo.enrolments.filter((item) => item.status !== "refunded").length}</p><p className="hint">Unique enrolment records, excluding refunds.</p></article>
+          <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Cohort scheduling and performance tracking are not yet active.</p></article>
+        </section>
+        <section className="card stack">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2>Course performance</h2><Link href="/admin/courses">Manage courses</Link></div>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="py-2 pr-3">Course</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Students</th><th className="py-2 pr-3">Paid sales</th><th className="py-2">Instructor</th></tr></thead><tbody>{courseRows.map((course) => <tr key={course.slug} className="border-t border-line"><td className="py-2 pr-3"><Link href={`/courses/${course.slug}`}>{course.title}</Link></td><td className="py-2 pr-3 capitalize">{course.status.replaceAll("_"," ")}</td><td className="py-2 pr-3 tabular-nums">{course.learners}</td><td className="py-2 pr-3 tabular-nums">{naira(course.revenue)}</td><td className="py-2">{course.instructorName}</td></tr>)}</tbody></table></div>
+          {courseRows.length === 0 ? <p className="hint">No courses have been created yet.</p> : null}
+        </section>
+        <section className="card stack">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2>Instructor performance</h2><Link href="/admin/instructors">Manage instructors</Link></div>
+          {instructorRows.length ? <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="py-2 pr-3">Instructor</th><th className="py-2 pr-3">Courses</th><th className="py-2 pr-3">Students</th><th className="py-2">Paid sales</th></tr></thead><tbody>{instructorRows.map((item) => <tr key={item.id} className="border-t border-line"><td className="py-2 pr-3">{item.name}</td><td className="py-2 pr-3">{item.courses}</td><td className="py-2 pr-3">{item.learners}</td><td className="py-2">{naira(item.revenue)}</td></tr>)}</tbody></table></div> : <p className="hint">No instructor performance data yet.</p>}
+        </section>
+        <section className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/admin/enrolments">View enrolments</Link><Link className="btn btn-secondary" href="/admin/transactions">Financial records</Link><Link className="btn btn-secondary" href="/admin/certificates">Certificates</Link></section>
+      </div>
     </Workspace>
   );
 }
@@ -75,7 +111,7 @@ export function CourseQueue() {
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
               </div>
               <h2>{course.title}</h2>
-              <p className="hint">{course.category} · {course.instructorName}</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
+              <p className="hint">{course.category} · {course.instructorName} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} registered</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
               <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
