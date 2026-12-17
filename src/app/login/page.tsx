@@ -18,6 +18,6 @@ const googleErrors: Record<string, string> = {
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next } = await searchParams;
-  const safeNext = next?.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : undefined;
+  const safeNext = next && (next.startsWith("/courses/") || next.startsWith("/checkout?")) ? next : undefined;
   return <LoginForm next={safeNext} googleError={error ? googleErrors[error] ?? "Sign-in failed. Please try again." : ""} />;
 }
