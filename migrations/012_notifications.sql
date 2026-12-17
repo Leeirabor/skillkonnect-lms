@@ -14,3 +14,10 @@ create index if not exists notifications_user_created_idx
 
 create index if not exists notifications_user_unread_idx
   on notifications(user_id) where read_at is null;
+
+alter table notifications enable row level security;
+alter table notifications force row level security;
+create policy notifications_service on notifications for all
+  using (current_setting('app.role', true) = 'service')
+  with check (current_setting('app.role', true) = 'service');
+grant select, insert, update, delete on notifications to app_user;
