@@ -19,7 +19,7 @@ const homes: Record<string, string> = {
   support_officer: "/support",
 };
 
-export function LoginForm({ googleError = "" }: { googleError?: string }) {
+export function LoginForm({ googleError = "", next }: { googleError?: string; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,7 @@ export function LoginForm({ googleError = "" }: { googleError?: string }) {
               setError(result.error);
               return;
             }
-            router.push(homes[result.role] ?? "/student");
+            router.push(next ?? (homes[result.role] ?? "/student"));
             router.refresh();
           }}
         >
