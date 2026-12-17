@@ -18,7 +18,7 @@ export function MyCourses() {
   const demo = useDemo();
   const mine = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   return (
-    <Workspace title="My courses" lede="Courses you create stay in draft until an administrator publishes them.">
+    <Workspace title="My courses" lede="Courses you create stay in draft until an administrator publishes them."><div className="mb-4"><div className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/instructor/cohorts">My cohorts and sessions</Link><Link className="btn btn-secondary" href="/instructor/portfolio">Portfolio reviews</Link></div></div>
       <CreateCourseForm canPublish={false} />
       <ul className="stack">
         {mine.map((course) => (
@@ -606,7 +606,7 @@ export function StudentRecord({ id }: { id: string }) {
 
 export function CohortList({ manage = false }: { manage?: boolean }) {
   return (
-    <Workspace title={manage ? "Cohorts" : "Cohorts"} lede="Cohort courses are not open yet.">
+    <Workspace title={manage ? "Cohorts" : "Cohorts"} lede="Cohort assignments and upcoming sessions are available in the cohort workspace.">
       <CohortBanner />
     </Workspace>
   );

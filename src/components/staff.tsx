@@ -65,10 +65,10 @@ export function AdminHome() {
           <article className="card"><h2 className="text-base">Platform allocation (excl. VAT)</h2><p className="font-display text-2xl">{naira(platformNet)}</p><p className="hint">Includes Leenkonnect-owned course proceeds and instructor-course commission.</p></article>
           <article className="card"><h2 className="text-base">Course VAT recorded</h2><p className="font-display text-2xl">{naira(vatCollected)}</p><p className="hint">VAT charged on course prices; Flutterwave split-fee VAT is separate.</p></article>
           <article className="card"><h2 className="text-base">Active course enrolments</h2><p className="font-display text-2xl">{demo.enrolments.filter((item) => item.status !== "refunded").length}</p><p className="hint">Unique enrolment records, excluding refunds.</p></article>
-          <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Cohort scheduling and performance tracking are not yet active.</p></article>
+          <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Five active programmes. Open cohort operations to assign instructors and manage enrolment.</p><Link href="/admin/cohorts">Manage cohorts</Link><Link href="/admin/portfolio">Portfolio reviews</Link></article>\n          <article className="card"><h2 className="text-base">Attendance records</h2><p className="font-display text-2xl">{demo.attendance.length}</p><p className="hint">Attendance entries recorded by cohort staff.</p><Link href="/admin/cohorts">View attendance</Link></article>
         </section>
         <section className="card stack">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2>Course performance</h2><Link href="/admin/courses">Manage courses</Link></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2>Course performance</h2><Link href="/admin/courses">Manage courses</Link><Link href="/admin/cohorts">Manage cohorts</Link></div>
           <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="py-2 pr-3">Course</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Students</th><th className="py-2 pr-3">Completions</th><th className="py-2 pr-3">Paid sales</th><th className="py-2 pr-3">Rating</th><th className="py-2">Instructor</th></tr></thead><tbody>{courseRows.map((course) => <tr key={course.slug} className="border-t border-line"><td className="py-2 pr-3"><Link href={`/courses/${course.slug}`}>{course.title}</Link></td><td className="py-2 pr-3 capitalize">{course.status.replaceAll("_"," ")}</td><td className="py-2 pr-3 tabular-nums">{course.learners}</td><td className="py-2 pr-3 tabular-nums">{course.completions}</td><td className="py-2 pr-3 tabular-nums">{naira(course.revenue)}</td><td className="py-2 pr-3">{course.ratingCount ? `★ ${course.rating.toFixed(1)}` : "—"}</td><td className="py-2">{course.instructorName}</td></tr>)}</tbody></table></div>
           {courseRows.length === 0 ? <p className="hint">No courses have been created yet.</p> : null}
         </section>
@@ -102,6 +102,7 @@ export function ManageHome() {
           </article>
         </div>
         <Metrics />
+        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage five instructor-led programmes, staff assignments and schedules.</p></div><div className="flex flex-wrap gap-2"><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link><Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link></div></section>
       </div>
     </Workspace>
   );

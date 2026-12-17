@@ -2,6 +2,7 @@ import { assignments, courses, quizzes } from "@/data/mock-data";
 import { curricula } from "@/data/curriculum";
 import { WHATSAPP_URL } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
+import { seedCohortFoundation } from "@/server/cohort-seed";
 
 const service = { id: "", role: "service" };
 const foundation = ["it-support-helpdesk", "cybersecurity-fundamentals"] as const;
@@ -134,4 +135,5 @@ async function insertFoundation(): Promise<void> {
       select distinct on (course_slug) id from lessons order by course_slug, position
     )`,
   );
+  await seedCohortFoundation();
 }
