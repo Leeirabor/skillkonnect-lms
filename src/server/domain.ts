@@ -707,6 +707,43 @@ export async function attachCourseImage(actorId: string, slug: string, file: Buf
   await asActor(service, () => sql("update courses set image_public_id = $2 where slug = $1", [slug, publicId]));
 }
 
+export async function attachLessonResource(actorId: string, lessonId: string, title: string, fileName: string, mimeType: string, data: Buffer) {
+  const lesson = await lessonRow(lessonId);
+  await assertCanEdit(actorId, lesson.course_slug);
+  const allowed = new Set([
+    "application/pdf",
+    "text/plain",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ]);
+  if (!allowed.has(mimeType)) throw new AppError("Upload a PDF, Word, PowerPoint, Excel or plain-text document.");
+  if (data.byteLength < 1 || data.byteLength > 10 * 1024 * 1024) throw new AppError("Lesson documents must be 10 MB or smaller.");
+  const cleanTitle = title.trim() || fileName.trim();
+  if (!cleanTitle || cleanTitle.length > 120) throw new AppError("Enter a document title under 120 characters.");
+  await asActor(service, () => sql(
+    "insert into lesson_resources (id, lesson_id, course_slug, title, file_name, mime_type, file_data) values ($1,$2,$3,$4,$5,$6,$7)",
+    [nid(), lessonId, lesson.course_slug, cleanTitle, fileName.slice(0, 200), mimeType, data],
+  ));
+}
+
+export async function lessonResourceDownload(userId: string | null, resourceId: string) {
+  if (!userId) throw new AppError("Sign in to download this lesson resource.");
+  const user = await mustUser(userId);
+  assertActive(user);
+  const rows = await asActor(service, () => sql<{ course_slug: string; file_name: string; mime_type: string; file_data: Buffer }>(
+    "select course_slug, file_name, mime_type, file_data from lesson_resources where id = $1",
+    [resourceId],
+  ));
+  const resource = rows[0];
+  if (!resource) throw new AppError("Lesson resource not found.");
+  await assertEnrolled(user, resource.course_slug);
+  return resource;
+}
+
 export async function lessonPlayback(userId: string | null, lessonId: string, quality: VideoQuality) {
   const lesson = await lessonRow(lessonId);
   if (!userId) throw new AppError("Sign in to play this lesson.");
