@@ -75,6 +75,7 @@ export function Header() {
   }, [open]);
 
   const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
+  const initials = demo.profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U";
 
   return (
     <header className="site-header">
@@ -93,8 +94,8 @@ export function Header() {
             Teach
           </Link>
           {account ? (
-            <Link href={account.href} className="btn btn-primary ml-2">
-              {account.label}
+            <Link href={account.href} className="ml-2 inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-line bg-surface font-semibold text-sm text-inherit no-underline" aria-label="Open your profile" title={account.label}>
+              {demo.profile.avatarUrl ? <img src={demo.profile.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials}</span>}
             </Link>
           ) : (
             <Link href="/login" className="btn btn-primary ml-2">
