@@ -414,13 +414,6 @@ export async function loadSnapshot() {
         .map((reply) => ({ id: String(reply.id), authorId: String(reply.user_id), body: String(reply.body), createdAt: iso(reply.created_at) })),
     }));
 
-  const consents = role === "admin"
-    ? await asActor(service, () =>
-        sql<Record<string, unknown>>(
-          `select g.*, u.name as learner_name, u.email as learner_email from guardian_consents g join users u on u.id = g.user_id order by g.consented_at desc`,
-        ),
-      )
-    : [];
   const studentCount = staff ? users.filter((item) => item.role === "student").length : 0;
   const paid = scopedPayments.filter((item) => item.status === "paid").reduce((sum, item) => sum + Number(item.amount_naira), 0);
 
