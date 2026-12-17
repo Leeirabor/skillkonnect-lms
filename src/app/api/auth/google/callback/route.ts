@@ -78,8 +78,9 @@ export async function GET(request: Request) {
     const message = error instanceof Error ? error.message : "";
     if (intent === "signup" && message.includes("No SkillKonnect account") && verifiedIdentity) {
       const base = appBase(request);
+      const identity = verifiedIdentity;
       const pending = randomBytes(32).toString("base64url");
-      await asActor({ id: "", role: "service" }, () => sql("insert into google_signup_tokens (id, token_hash, email, google_sub, expires_at) values ($1,$2,$3,$4,now() + interval '10 minutes')", [nid(), sha256(pending), verifiedIdentity.email, verifiedIdentity.sub]));
+      await asActor({ id: "", role: "service" }, () => sql("insert into google_signup_tokens (id, token_hash, email, google_sub, expires_at) values ($1,$2,$3,$4,now() + interval '10 minutes')", [nid(), sha256(pending), identity.email, identity.sub]));
       jar.set("sk_google_signup", pending, { httpOnly: true, sameSite: "lax", secure: base.protocol === "https:", path: "/", maxAge: 600 });
       return NextResponse.redirect(new URL("/signup/complete", base));
     }
