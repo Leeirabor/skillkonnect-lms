@@ -151,10 +151,10 @@ export async function assignCohortStaffAction(cohortId: string, instructorId: st
       [cohortId,instructorId,managerId],
     ));
     if(!updated.length) throw new AppError("Cohort not found.");
-    const instructorName=instructorId?instructors[0]&&await asActor(service,()=>sql<{name:string}>("select name from users where id=$1",[instructorId])):[];
+    const instructorName=instructorId?await asActor(service,()=>sql<{name:string}>("select name from users where id=$1",[instructorId])):[];
     await asActor(service,()=>sql(
       "update courses set instructor_id=nullif($2,''),instructor_name=$3 where slug=$1",
-      [updated[0].course_slug,instructorId,instructorName?.[0]?.name||"SkillKonnect"],
+      [updated[0].course_slug,instructorId,instructorName[0]?.name||"SkillKonnect"],
     ));
     await audit(user.name,"Assigned cohort staff",cohortId);
     return {ok:true as const};
