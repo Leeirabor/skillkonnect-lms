@@ -657,7 +657,7 @@ export function Earnings() {
         </section>
         <section className="card stack">
           <h2>Direct instructor settlement</h2>
-          <p>For new eligible course purchases, Flutterwave applies the 70% instructor / 30% SkillKonnect split during checkout. Your share is sent to your registered bank account according to Flutterwave's settlement cycle. The recorded instructor share is before Flutterwave processing fees, 7.5% VAT on the transaction fee, and any applicable stamp duty. SkillKonnect does not hold or manually release these new earnings.</p>
+          <p>For new eligible course purchases, Flutterwave applies the 70% instructor / 30% SkillKonnect split during checkout. Your share is sent to your registered bank account according to the Flutterwave settlement cycle. The recorded instructor share is before Flutterwave processing fees, 7.5% VAT on the transaction fee, and any applicable stamp duty. SkillKonnect does not hold or manually release these new earnings.</p>
           <p className="hint">Flutterwave settlement account: <strong>{demo.profile.payoutSubaccountReady ? "Configured" : "Not configured"}</strong>. {demo.profile.payoutSubaccountReady ? "Keep your bank details up to date." : "Add and verify your bank details. Direct settlement activation depends on Flutterwave marketplace approval."}</p>
           <Link className="btn btn-secondary" href="/profile">Manage settlement bank account</Link>
           {demo.payouts.length > 0 ? (
