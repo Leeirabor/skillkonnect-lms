@@ -1,5 +1,6 @@
 import { renderQrPng } from "@/server/certificate-doc";
 import { certificateFile, userBySession } from "@/server/domain";
+import { apiFailure } from "@/server/api-response";
 import { cookies, headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ async function origin() {
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const file = await certificateFile(id);
-  if (!file) return new Response("Not found", { status: 404 });
+  if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
   const token = (await cookies()).get("sk_session")?.value ?? "";
   const user = token ? await userBySession(token) : null;
   if (!file.listed && user?.id !== file.userId) return new Response("Not found", { status: 404 });
