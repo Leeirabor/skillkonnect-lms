@@ -5,15 +5,27 @@ import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useRecentCourses } from "@/lib/recent-courses";
 
-export function Catalogue() {
+export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
   const demo = useDemo();
   const courses = demo.courses;
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const recentlyViewedSlugs = useRecentCourses();
   const [category, setCategory] = useState("all");
   const [format, setFormat] = useState("all");
   const [price, setPrice] = useState("all");
   const [freeOnly, setFreeOnly] = useState(false);
+  const myEnrolments = demo.enrolments.filter((item) => item.studentId === demo.viewerId && (item.status === "active" || item.status === "completed"));
+  const enrolledSlugs = new Set(myEnrolments.map((item) => item.courseSlug));
+  const enrolledCourses = myEnrolments.map((item) => demo.getCourse(item.courseSlug)).filter((course): course is NonNullable<typeof course> => Boolean(course));
+  const recentCourses = recentlyViewedSlugs.map((slug) => demo.getCourse(slug)).filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === "published" && !enrolledSlugs.has(course.slug)));
+  const terms = [...demo.profile.interests, demo.profile.occupation].map((item) => item.toLowerCase().trim()).filter((item) => item.length > 1);
+  const preferredCategories = new Set(enrolledCourses.map((course) => course.category.toLowerCase()));
+  const recommended = courses.filter((course) => course.status === "published" && !enrolledSlugs.has(course.slug) && !recentlyViewedSlugs.includes(course.slug))
+    .map((course) => ({ course, score: terms.reduce((score, term) => score + ([course.title, course.summary, course.category, course.instructorName].some((value) => value.toLowerCase().includes(term)) ? 1 : 0), 0) + (preferredCategories.has(course.category.toLowerCase()) ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score).slice(0, 6).map((item) => item.course);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -33,12 +45,44 @@ export function Catalogue() {
 
   return (
     <div className="stack-lg">
-      {demo.signedIn && demo.role === "student" ? <div className="flex justify-end"><Link className="btn btn-secondary" href="/student">My courses</Link></div> : null}
-      <form className="card grid gap-4" role="search" onSubmit={(event) => event.preventDefault()}>
-        <label className="field">
-          <span>Search</span>
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Course, topic or instructor" />
-        </label>
+      {demo.signedIn && demo.role === "student" ? <>
+        <section className="stack">
+          <h1 className="text-3xl">Welcome back, {demo.profile.name.split(" ")[0] || "there"}</h1>
+          <p className="lede">Continue learning or discover something new.</p>
+          {enrolledCourses.length > 0 ? <>
+            <h2 className="text-xl">Your enrolled courses</h2>
+            <div className="grid-cards cols-5">{enrolledCourses.slice(0, 5).map((course) => <article key={course.slug} className="card stack">
+              <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+              <h3 className="text-base">{course.title}</h3><p className="hint">{course.category}</p><Link className="btn btn-secondary mt-auto" href={`/learn/${course.slug}`}>Continue learning</Link>
+            </article>)}</div>
+          </> : recentCourses.length > 0 ? <>
+            <h2 className="text-xl">Recently viewed</h2>
+            <div className="grid-cards cols-5">{recentCourses.slice(0, 5).map((course) => <article key={course.slug} className="card stack">
+              <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+              <h3 className="text-base">{course.title}</h3><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>View course</Link>
+            </article>)}</div>
+          </> : null}
+          {enrolledCourses.length > 0 && recentCourses.length > 0 ? <>
+            <h2 className="text-xl">Recently viewed</h2>
+            <div className="grid-cards cols-5">{recentCourses.slice(0, 5).map((course) => <article key={course.slug} className="card stack">
+              <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+              <h3 className="text-base">{course.title}</h3><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>View course</Link>
+            </article>)}</div>
+          </> : null}
+          <h2 className="text-xl">Courses related to your interests</h2>
+          {recommended.length > 0 ? <div className="grid-cards cols-5">{recommended.map((course) => <article key={course.slug} className="card stack">
+            <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+            <h3 className="text-base">{course.title}</h3><p className="hint">{course.category}</p><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>Explore course</Link>
+          </article>)}</div> : <p className="hint">Update your occupation and interests in your profile to improve these suggestions.</p>}
+          <Link className="btn btn-secondary self-start" href="/student">My courses and progress</Link>
+        </section>
+      </> : <><h1 className="text-3xl">Courses</h1><p className="lede">Search and explore published courses.</p></>}
+      <section className={`catalogue-filter-wrap ${filtersOpen ? "filters-open" : ""}`}>
+        <button type="button" className="catalogue-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          <span>Filters</span><span className="text-sm text-muted">{category === "all" && format === "all" && price === "all" && !freeOnly ? "All courses" : "Filters applied"}</span><span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+        </button>
+        <div className="catalogue-filter-panel">
+        <div className="card grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="field">
             <span>Category</span>
@@ -71,7 +115,9 @@ export function Catalogue() {
           <input type="checkbox" className="h-5 w-5" checked={freeOnly} onChange={(event) => setFreeOnly(event.target.checked)} />
           Show free courses only
         </label>
-      </form>
+        </div>
+        </div>
+      </section>
 
       <p>A subscription covers Leenkonnect’s own courses only. It never includes an instructor’s course.</p>
       <p className="font-semibold" role="status">
@@ -81,7 +127,7 @@ export function Catalogue() {
       {visible.length === 0 ? (
         <div className="card">
           <h2>No courses match</h2>
-          <p className="mt-2">Try another word, or clear the free-only filter. Draft and archived courses stay out of the catalogue.</p>
+          <p className="mt-2">Try another search or adjust the filters. Draft and archived courses stay out of the catalogue.</p>
         </div>
       ) : (
         <div className="grid-cards cols-5">

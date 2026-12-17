@@ -745,3 +745,90 @@ a.btn-on-dark-ghost:hover {
   .certificate { break-inside: avoid; }
   @page { size: A4 landscape; margin: 12mm; }
 }
+
+
+/* Compact global course search and expandable catalogue filters */
+.header-search {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 13rem;
+  max-width: 23rem;
+  flex: 1 1 15rem;
+  border: 1px solid #d5dee8;
+  border-radius: 999px;
+  background: #fff;
+  padding: 0.2rem 0.3rem 0.2rem 0.8rem;
+}
+.header-search input {
+  min-width: 0;
+  width: 100%;
+  height: 2.35rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+}
+.header-search input:focus-visible { outline: none; }
+.header-search button {
+  min-width: 2.3rem;
+  height: 2.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: #142c46;
+  color: #fff;
+  cursor: pointer;
+}
+.mobile-search { display: none; }
+.catalogue-filter-wrap {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+}
+.catalogue-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.6rem;
+  padding: 0.4rem 0.85rem;
+  border: 1px solid #d5dee8;
+  border-radius: 999px;
+  background: #fff;
+  color: #142c46;
+  font-weight: 650;
+  cursor: pointer;
+}
+.catalogue-filter-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(38rem, calc(100vw - 2rem));
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-0.35rem);
+  transition: max-height 180ms ease, opacity 160ms ease, transform 160ms ease;
+}
+.catalogue-filter-wrap.filters-open .catalogue-filter-panel,
+.catalogue-filter-wrap:focus-within .catalogue-filter-panel,
+.catalogue-filter-wrap:hover .catalogue-filter-panel {
+  max-height: 32rem;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+@media (max-width: 767px) {
+  .header-search.desktop-only { display: none; }
+  .mobile-search { display: flex; max-width: none; width: 100%; }
+  .catalogue-filter-wrap { justify-content: flex-start; }
+  .catalogue-filter-panel { left: 0; right: auto; width: min(38rem, calc(100vw - 2rem)); }
+  .catalogue-filter-wrap:hover .catalogue-filter-panel { max-height: 0; opacity: 0; pointer-events: none; }
+  .catalogue-filter-wrap.filters-open:focus-within .catalogue-filter-panel,
+  .catalogue-filter-wrap.filters-open .catalogue-filter-panel {
+    max-height: 32rem; opacity: 1; pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalogue-filter-panel { transition: none; }
+}

@@ -4,12 +4,16 @@ import { BulletList, PriceNote } from "@/components/bits";
 import { refunds } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
+import { rememberRecentCourse } from "@/lib/recent-courses";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function CourseView({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
+  useEffect(() => {
+    if (course?.status === "published") rememberRecentCourse(slug);
+  }, [slug, course?.status]);
   const [message, setMessage] = useState("");
 
   if (!course) {

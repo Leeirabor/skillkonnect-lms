@@ -235,7 +235,7 @@ test("approved instructors register verified Flutterwave settlement subaccounts"
       return new Response(JSON.stringify({ status: "error", message: "Unexpected request" }), { status: 404 });
     };
     const result = await updateProfile(instructorId, {
-      name: "Direct Settlement Instructor", location: "Lagos", bio: "", portfolioPublic: false,
+      name: "Direct Settlement Instructor", location: "Lagos", bio: "", occupation: "Instructor", interests: ["Cloud"], portfolioPublic: false,
       payoutBankCode: "044", payoutAccountNumber: "0123456789", payoutBranchCode: "", payoutMobile: "08012345678",
     });
     assert.equal(result.payoutAccountVerified, true);
@@ -336,7 +336,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     paymentReference = checkout.reference;
     await assert.rejects(
       updateProfile(instructorId, {
-        name: "Course Instructor", location: "Lagos", bio: "", portfolioPublic: false,
+        name: "Course Instructor", location: "Lagos", bio: "", occupation: "Instructor", interests: [], portfolioPublic: false,
         payoutBankCode: "044", payoutAccountNumber: "0123456789", payoutBranchCode: "", payoutMobile: "08012345679",
       }),
       /checkout session is still open/,
