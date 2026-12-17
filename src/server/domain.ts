@@ -1034,9 +1034,11 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string; payoutMobile: string }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; occupation: string; interests: string[]; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string; payoutMobile: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
+  const occupation = input.occupation.trim().slice(0, 100);
+  const interests = Array.from(new Set(input.interests.map((item) => String(item).trim().slice(0, 60)).filter(Boolean))).slice(0, 12);
   const bankCode = input.payoutBankCode.trim();
   const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
   const mobile = input.payoutMobile.trim().replace(/[^0-9+]/g, "");
@@ -1098,8 +1100,8 @@ export async function updateProfile(userId: string, input: { name: string; locat
     subaccountId = "";
   }
   await asActor(service, () => sql(
-    "update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9, payout_branch_code = $10, payout_mobile = $11, flutterwave_subaccount_id = $12 where id = $1",
-    [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode, mobile, subaccountId || null],
+    "update users set name = $2, location = $3, bio = $4, occupation = $5, interests = $6, portfolio_public = $7, payout_bank_code = $8, payout_account_number = $9, payout_account_name = $10, payout_account_verified_at = $11, payout_branch_code = $12, payout_mobile = $13, flutterwave_subaccount_id = $14 where id = $1",
+    [userId, name, input.location.trim(), input.bio.trim(), occupation, interests, input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode, mobile, subaccountId || null],
   ));
   return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt), payoutBranchCode: branchCode, payoutMobile: mobile, payoutSubaccountReady: Boolean(subaccountId) };
 }
