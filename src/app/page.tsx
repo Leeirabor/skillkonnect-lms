@@ -12,6 +12,7 @@ export default function HomePage() {
   const published = demo.courses.filter((course) => course.status === "published");
   const [visibleCount, setVisibleCount] = useState(2);
   const [activeCoursePage, setActiveCoursePage] = useState(0);
+  const [courseCarouselPaused, setCourseCarouselPaused] = useState(false);
   useEffect(() => {
     const updateVisibleCount = () => setVisibleCount(window.matchMedia("(min-width: 960px)").matches ? 4 : 2);
     updateVisibleCount();
@@ -21,10 +22,10 @@ export default function HomePage() {
   const coursePageCount = Math.max(1, Math.ceil(published.length / visibleCount));
   const currentCoursePage = activeCoursePage % coursePageCount;
   useEffect(() => {
-    if (coursePageCount < 2) return;
-    const timer = window.setInterval(() => setActiveCoursePage((current) => (current + 1) % coursePageCount), 6000);
+    if (coursePageCount < 2 || courseCarouselPaused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => setActiveCoursePage((current) => (current + 1) % coursePageCount), 7000);
     return () => window.clearInterval(timer);
-  }, [coursePageCount]);
+  }, [coursePageCount, courseCarouselPaused]);
   const whatsapp = demo.settings.whatsapp || brand.whatsappUrl;
   const showCommunity = !demo.viewer.under18;
   return (
@@ -32,7 +33,10 @@ export default function HomePage() {
       <HeroCarousel />
       <section className="wrap py-10">
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="text-2xl font-bold">Explore courses</h2>
+          <div>
+            <h2 className="text-2xl font-bold">Explore courses</h2>
+            <p className="mt-1 text-sm text-muted">Practical learning paths to help you build in-demand technology skills.</p>
+          </div>
           <div className="flex gap-3"><Link className="font-semibold text-link" href="/career-paths">Career paths</Link><Link className="font-semibold text-link" href="/catalogue">View all</Link></div>
         </div>
         <div className="grid-cards cols-5" aria-live="polite">
@@ -53,6 +57,7 @@ export default function HomePage() {
         </div>
         {coursePageCount > 1 ? (
           <div className="mt-4 flex items-center justify-center gap-3" aria-label="Course carousel controls">
+            <button type="button" className="btn btn-secondary px-3 py-1" onClick={() => setCourseCarouselPaused((value) => !value)} aria-label={courseCarouselPaused ? "Resume course rotation" : "Pause course rotation"}>{courseCarouselPaused ? "Play" : "Pause"}</button>
             <button type="button" className="btn btn-secondary px-3 py-1" onClick={() => setActiveCoursePage((current) => (current - 1 + coursePageCount) % coursePageCount)} aria-label="Previous courses">‹</button>
             <div className="flex items-center gap-2" role="group" aria-label="Choose course page">
               {Array.from({ length: coursePageCount }, (_, index) => (
