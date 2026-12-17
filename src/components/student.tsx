@@ -351,8 +351,8 @@ export function Profile() {
         className="card stack max-w-xl"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode });
-          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode }); setSaved("Profile saved."); } else setSaved(result.error);
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode, payoutMobile: profile.payoutMobile });
+          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode, payoutMobile: result.payoutMobile, payoutSubaccountReady: result.payoutSubaccountReady }); setSaved(result.payoutSubaccountReady ? "Profile saved. Flutterwave direct-settlement account is ready." : "Profile saved. Direct instructor settlement will activate after Flutterwave marketplace approval."); } else setSaved(result.error);
         }}
       >
         <label className="field">
@@ -371,7 +371,12 @@ export function Profile() {
         {demo.realRole === "instructor" ? (
           <section className="card stack">
             <h2>Instructor payout bank account</h2>
-            <p className="hint">Flutterwave verifies this Nigerian bank account before it can receive your 70% course earnings. Your bank details are not shown publicly.</p>
+            <p className="hint">Flutterwave verifies this Nigerian bank account so 70% of each eligible course purchase can be split directly to you at checkout. Your bank details are not shown publicly.</p>
+            <label className="field">
+              <span>Mobile number</span>
+              <input type="tel" inputMode="tel" maxLength={16} value={profile.payoutMobile} onChange={(event) => setProfile({ ...profile, payoutMobile: event.target.value })} placeholder="e.g. 08012345678" required />
+              <span className="hint">Used by Flutterwave for your settlement subaccount contact details.</span>
+            </label>
             <label className="field">
               <span>Bank</span>
               {banks.length > 0 ? (
@@ -399,6 +404,7 @@ export function Profile() {
               <input inputMode="numeric" maxLength={10} value={profile.payoutAccountNumber} onChange={(event) => setProfile({ ...profile, payoutAccountNumber: event.target.value.replace(/\D/g, "").slice(0, 10) })} placeholder="Bank account number" />
             </label>
             {profile.payoutAccountName ? <p>Verified account name: <strong>{profile.payoutAccountName}</strong> {profile.payoutAccountVerified ? "· Verified" : ""}</p> : null}
+            {profile.payoutAccountVerified ? <p className="hint">{profile.payoutSubaccountReady ? "Flutterwave direct-settlement account is ready." : "Bank account verified. Direct settlement setup is pending Flutterwave marketplace approval."}</p> : null}
           </section>
         ) : null}
         <label className="flex min-h-11 items-start gap-3">
