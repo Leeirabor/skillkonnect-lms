@@ -93,6 +93,32 @@ function Outline({ slug }: { slug: string }) {
   );
 }
 
+function CourseReviewForm({ slug, existing }: { slug: string; existing?: { courseRating: number; instructorRating: number; review: string } }) {
+  const demo = useDemo();
+  const [courseRating, setCourseRating] = useState(existing?.courseRating ?? 5);
+  const [instructorRating, setInstructorRating] = useState(existing?.instructorRating ?? 5);
+  const [review, setReview] = useState(existing?.review ?? "");
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  return (
+    <section className="card stack">
+      <h2>{existing ? "Update your rating" : "Rate this course and instructor"}</h2>
+      <p className="hint">Your feedback is available after you earn the course completion certificate. Ratings from verified students contribute to the public course and instructor scores.</p>
+      <form className="stack" onSubmit={async (event) => {
+        event.preventDefault(); setSaving(true); setMessage("");
+        const result = await demo.submitCourseReview(slug, courseRating, instructorRating, review);
+        setSaving(false); setMessage(result.ok ? "Thank you. Your rating has been saved." : result.error);
+      }}>
+        <label className="field"><span>Course rating</span><select value={courseRating} onChange={(event) => setCourseRating(Number(event.target.value))}><option value={5}>5 — Excellent</option><option value={4}>4 — Very good</option><option value={3}>3 — Good</option><option value={2}>2 — Fair</option><option value={1}>1 — Poor</option></select></label>
+        <label className="field"><span>Instructor rating</span><select value={instructorRating} onChange={(event) => setInstructorRating(Number(event.target.value))}><option value={5}>5 — Excellent</option><option value={4}>4 — Very good</option><option value={3}>3 — Good</option><option value={2}>2 — Fair</option><option value={1}>1 — Poor</option></select></label>
+        <label className="field"><span>Written feedback (optional)</span><textarea value={review} onChange={(event) => setReview(event.target.value)} maxLength={1500} rows={4} placeholder="What worked well? What could be improved?" /></label>
+        <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Saving…" : existing ? "Update rating" : "Submit rating"}</button>
+      </form>
+      {message ? <p role="status">{message}</p> : null}
+    </section>
+  );
+}
+
 export function CourseHome({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
@@ -101,6 +127,8 @@ export function CourseHome({ slug }: { slug: string }) {
   const progress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
   const mine = demo.assignments.filter((item) => item.courseSlug === slug);
+  const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
+  const myReview = demo.myReviews.find((item) => item.courseSlug === slug);
 
   return (
     <div className="wrap py-6 stack">
@@ -109,6 +137,7 @@ export function CourseHome({ slug }: { slug: string }) {
       {demo.role !== "student" ? <p className="notice">Staff preview. Learners need an enrolment.</p> : null}
       {!access.ok ? <Gate slug={slug} reason={access.reason} /> : null}
       <Progress value={progress} />
+      <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 (${course.ratingCount} verified ratings)` : "No course ratings yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
       {next ? (
         <Link className="btn btn-primary" href={`/learn/${slug}/${next.lesson.id}`}>
           Continue: {next.lesson.title}
@@ -138,6 +167,7 @@ export function CourseHome({ slug }: { slug: string }) {
           );
         })}
       </section>
+      {certificate ? <CourseReviewForm slug={slug} existing={myReview} /> : null}
       <Outline slug={slug} />
     </div>
   );
