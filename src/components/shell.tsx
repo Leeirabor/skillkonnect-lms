@@ -80,7 +80,7 @@ export function Header() {
   }, [open]);
 
   const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
-  const learningLink = demo.role === "student" ? ["/student", "My courses"] : demo.role === "instructor" ? ["/instructor", "My courses"] : null;
+  const learningLink = demo.signedIn && demo.role === "student" ? ["/student", "My courses"] : demo.signedIn && demo.role === "instructor" ? ["/instructor", "My courses"] : null;
   const initials = demo.profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U";
 
   return (
