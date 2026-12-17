@@ -893,3 +893,41 @@ a.btn-on-dark-ghost:hover {
 @media (min-width: 960px) {
   .grid-cards.cols-5 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+
+/* Consistent, quieter surfaces across learner and staff workspaces */
+.card {
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(20, 44, 70, 0.045);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.card:focus-within {
+  border-color: #9aabbc;
+}
+
+.workspace > nav {
+  padding: 0.5rem;
+  border: 1px solid #d5dee8;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.workspace .side-link {
+  border-radius: 10px;
+  white-space: normal;
+}
+
+.workspace .side-link[aria-current="page"] {
+  background: #142c46;
+  color: #fff;
+}
+
+@media (max-width: 719px) {
+  .wrap { width: min(100% - 1.25rem, 1120px); }
+  .card { padding: 0.9rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}

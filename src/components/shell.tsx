@@ -259,6 +259,7 @@ export function Workspace({
               ["/admin/users", "Users"],
               ["/admin/instructors", "Instructors"],
               ["/admin/courses", "Courses"],
+              ["/admin/cohorts", "Cohort management"],
               ["/admin/enrolments", "Enrolments"],
               ["/admin/transactions", "Transactions"],
               ["/admin/subscriptions", "Subscriptions"],
