@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { formatDate, formatWhen } from "@/lib/format";
-import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction } from "@/server/cohort-actions";
+import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction } from "@/server/cohort-actions";
 
 type Cohort = {
   id:string; name:string; courseSlug:string; courseTitle:string; description:string; status:string;
@@ -12,15 +12,19 @@ type Cohort = {
   schedule:{day:string;time:string;durationMinutes:number}[]; sessionCount:number; joined:boolean;
 };
 type Staff = {id:string;name:string;role:string};
-export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;notes:string}[]};staff?:Staff[]}) {
+type Roster = {cohortId:string;studentId:string;name:string};
+type Attendance = {sessionId:string;studentId:string;status:string;note:string};
+export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;notes:string}[];roster:Roster[];attendance:Attendance[]};staff?:Staff[]}) {
   const [busy,start]=useTransition();
   const [message,setMessage]=useState("");
+  const [attendanceValues,setAttendanceValues]=useState<Record<string,string>>({});
   const [instructors,setInstructors]=useState<Record<string,string>>({});
   const [managers,setManagers]=useState<Record<string,string>>({});
   const admin=["admin","course_manager"].includes(data.role);
   async function update(id:string,status:string){start(async()=>{const r=await updateCohortStatusAction(id,status);setMessage(r.ok?"Cohort updated.":r.error||"Update failed.");});}
   async function join(id:string){start(async()=>{const r=await joinCohortAction(id);setMessage(r.ok?"You have joined the cohort.":r.error||"Could not join.");});}
   async function assign(id:string){start(async()=>{const r=await assignCohortStaffAction(id,instructors[id]||"",managers[id]||"");setMessage(r.ok?"Cohort staff saved.":r.error||"Could not assign staff.");});}
+  async function mark(sessionId:string,studentId:string){const key=sessionId+":"+studentId;start(async()=>{const r=await markCohortAttendanceAction(sessionId,studentId,attendanceValues[key]||"present");setMessage(r.ok?"Attendance saved.":r.error||"Could not save attendance.");});}
   return <div className="stack">
     {message?<p className="notice" role="status">{message}</p>:null}
     <div className="grid gap-3 sm:grid-cols-2">
@@ -52,7 +56,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
       </article>)}
     </section>
     <section className="stack"><h2 className="text-xl">Upcoming sessions</h2>
-      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
+      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
     </section>
   </div>;
 }
