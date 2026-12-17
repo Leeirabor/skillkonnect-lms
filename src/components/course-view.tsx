@@ -45,6 +45,7 @@ export function CourseView({ slug }: { slug: string }) {
 
   return (
     <div className="wrap py-6">
+      {demo.signedIn ? <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary" href={demo.role === "student" ? "/student" : demo.role === "instructor" ? "/instructor" : "/admin"}>← Back to dashboard</Link><Link className="btn btn-secondary" href="/catalogue">Course catalogue</Link></div> : <Link className="mb-4 inline-flex" href="/catalogue">← Back to course catalogue</Link>}
       {status !== "published" ? (
         <p className="notice-warn notice mb-4">Staff preview. Learners cannot see this course while it is {status.replaceAll("_", " ")}.</p>
       ) : null}
