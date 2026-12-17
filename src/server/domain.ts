@@ -1066,6 +1066,15 @@ export async function updateProfile(userId: string, input: { name: string; locat
     accountName = await resolveFlutterwaveAccount(bankCode, accountNumber);
     verifiedAt = new Date().toISOString();
     const bankDetailsChanged = current.payout_bank_code !== bankCode || current.payout_account_number !== accountNumber || current.payout_mobile !== mobile;
+    if (current.flutterwave_subaccount_id && bankDetailsChanged) {
+      const pendingSessions = await asActor(service, () => sql<{ count: number }>(
+        "select count(*)::int as count from payments where split_subaccount_id = $1 and status = 'pending' and created_at > now() - interval '60 minutes'",
+        [current.flutterwave_subaccount_id],
+      ));
+      if (Number(pendingSessions[0]?.count ?? 0) > 0) {
+        throw new AppError("A checkout session is still open for your current bank account. Wait up to 60 minutes before changing settlement details.");
+      }
+    }
     if (current.role === "instructor" && process.env.FLW_MARKETPLACE_APPROVED?.trim().toLowerCase() === "true" && (!subaccountId || bankDetailsChanged)) {
       subaccountId = await createFlutterwaveSubaccount({
         bankCode,
