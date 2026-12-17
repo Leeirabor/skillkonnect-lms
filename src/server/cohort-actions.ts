@@ -209,7 +209,7 @@ export async function submitCareerAssessmentAction(targetRole: string, answers: 
 
 export async function loadLearnerGrowth() {
   const user=await viewer();
-  const [pathRows, projectRows, assessmentRows, mentorRows, activityRows] = await Promise.all([
+  const [pathRows, projectRows, assessmentRows, mentorRows, activityRows, preferenceRows] = await Promise.all([
     asActor(service,()=>sql<Record<string,any>>(
       `select p.id,p.slug,p.title,p.description,p.career_goal,p.skill_level,p.estimated_weeks,
        co.slug as course_slug,co.title as course_title,lpc.position
@@ -226,6 +226,7 @@ export async function loadLearnerGrowth() {
     asActor(service,()=>sql<{day:string}>(
       `select distinct date(occurred_at)::text as day from learning_activity
        where user_id=$1 and occurred_at >= now()-interval '60 days' order by day desc`,[user.id])),
+    asActor(service,()=>sql<{low_bandwidth_mode:boolean;accessibility_preferences:unknown}>("select low_bandwidth_mode,accessibility_preferences from users where id=$1",[user.id])),
   ]);
   const paths = new Map<string,any>();
   for(const row of pathRows){const item=paths.get(String(row.id))??{id:String(row.id),slug:String(row.slug),title:String(row.title),description:String(row.description),careerGoal:String(row.career_goal),skillLevel:String(row.skill_level),estimatedWeeks:Number(row.estimated_weeks),courses:[]};item.courses.push({slug:String(row.course_slug),title:String(row.course_title)});paths.set(item.id,item);}
@@ -238,6 +239,7 @@ export async function loadLearnerGrowth() {
     assessments:assessmentRows.map(r=>({targetRole:String(r.target_role),score:Number(r.readiness_score),recommendations:Array.isArray(r.recommendations)?r.recommendations:JSON.parse(String(r.recommendations||"[]")),createdAt:new Date(r.created_at).toISOString()})),
     mentorship:mentorRows.map(r=>({goal:String(r.goal),availability:String(r.availability),status:String(r.status),createdAt:new Date(r.created_at).toISOString()})),
     streak,activeDays:activeDays.size,
+    accessibility:{lowBandwidth:Boolean(preferenceRows[0]?.low_bandwidth_mode),preferences:preferenceRows[0]?.accessibility_preferences??{}},
   };
 }
 
