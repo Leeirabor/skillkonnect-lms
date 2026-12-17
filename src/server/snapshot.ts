@@ -45,6 +45,7 @@ export async function loadSnapshot() {
   const slugs = visibleCourses.map((course) => String(course.slug));
   const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
   const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
+  const resourceRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : [];
   const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
   const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
   const userId = user?.id ?? "";
@@ -196,6 +197,7 @@ export async function loadSnapshot() {
         hasVideo: boolean;
         preview: boolean;
         locked: boolean;
+        resources: Array<{ id: string; title: string; fileName: string }>;
         lab?: { title: string; file: string; steps: string[] };
         quizId?: string;
         assignmentId?: string;
@@ -230,6 +232,7 @@ export async function loadSnapshot() {
         hasVideo: locked || (gate === "pending" && !lesson.preview) ? false : Boolean(lesson.video_public_id),
         preview: Boolean(lesson.preview),
         locked,
+        resources: locked || (gate === "pending" && !lesson.preview) ? [] : resourceRows.filter((resource) => resource.lesson_id === lesson.id).map((resource) => ({ id: String(resource.id), title: String(resource.title), fileName: String(resource.file_name) })),
         lab: locked || (gate === "pending" && !lesson.preview) ? undefined : (lesson.lab_title || json<string[]>(lesson.lab_steps, []).length) ? { title: String(lesson.lab_title), file: String(lesson.lab_file ?? ""), steps: json<string[]>(lesson.lab_steps, []) } : undefined,
         quizId: !locked && lesson.quiz_id ? String(lesson.quiz_id) : undefined,
         assignmentId: !locked && lesson.assignment_id ? String(lesson.assignment_id) : undefined,
