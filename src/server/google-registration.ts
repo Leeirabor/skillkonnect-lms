@@ -33,7 +33,7 @@ export async function registerGoogleAccount(input: {
     if (!guardian?.consent) throw new AppError("A parent or guardian must consent before a learner under 18 can register.");
     if (!guardian.name || guardian.name.trim().length < 2) throw new AppError("Enter the guardian\'s full name.");
     if (!validEmail(guardian.email)) throw new AppError("Enter the guardian\'s email.");
-    if (guardian.email.trim().toLowerCase() === email) throw new AppError("The guardian\'s email must be different from the learner\'s email.");
+
     if (guardian.phone.replace(/\D/g, "").length < 7) throw new AppError("Enter the guardian\'s phone number.");
     if (!["Parent", "Legal guardian", "Grandparent"].includes(guardian.relationship)) throw new AppError("Choose how the guardian is related to the learner.");
   }
@@ -46,6 +46,7 @@ export async function registerGoogleAccount(input: {
   const email = pending.email.trim().toLowerCase();
   const googleSubject = pending.google_sub;
   if (!validEmail(email) || !googleSubject) throw new AppError("Google did not provide a valid verified account.");
+  if (guardian && guardian.email.trim().toLowerCase() === email) throw new AppError("The guardian's email must be different from the learner's email.");
   const existing = await asActor(service, () => sql<{ id: string }>("select id from users where email = $1 or google_sub = $2", [email, googleSubject]));
   if (existing.length) throw new AppError("A SkillKonnect account already uses this Google email. Log in with Google instead.");
   const id = nid();
