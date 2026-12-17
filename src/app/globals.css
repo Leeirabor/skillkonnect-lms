@@ -832,3 +832,46 @@ a.btn-on-dark-ghost:hover {
 @media (prefers-reduced-motion: reduce) {
   .catalogue-filter-panel { transition: none; }
 }
+
+
+/* Responsive learner experience refinements */
+.hero-refined-inner { display: grid; gap: 1rem; padding-top: 1rem; padding-bottom: 1.5rem; }
+.hero-refined-media { position: relative; min-width: 0; touch-action: pan-y; }
+.hero-refined-image { display: block; width: 100%; height: clamp(11rem, 48vw, 19rem); border-radius: 1rem; object-fit: cover; }
+.hero-refined-copy { padding: .25rem 0 .5rem; }
+.hero-refined-copy h1 { max-width: 19ch; margin: 0 0 1rem; color: #fff; font-size: clamp(1.8rem, 6vw, 2.75rem); line-height: 1.08; font-weight: 800; letter-spacing: -.035em; }
+.hero-side-arrow { position: absolute; top: 50%; z-index: 2; display: grid; width: 2.4rem; height: 2.4rem; place-items: center; border: 1px solid rgba(255,255,255,.75); border-radius: 999px; background: rgba(20,44,70,.72); color: #fff; font-size: 1.7rem; line-height: 1; transform: translateY(-50%); }
+.hero-side-arrow-left { left: .55rem; }
+.hero-side-arrow-right { right: .55rem; }
+.hero-dots { position: absolute; right: .75rem; bottom: .7rem; display: flex; gap: .4rem; }
+.hero-dots button { width: .48rem; height: .48rem; border-radius: 999px; background: rgba(255,255,255,.7); }
+.hero-dots button.is-active { width: 1.35rem; background: #fff; }
+.grid-cards.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-cards.cols-5 > * { min-width: 0; }
+.course-card { min-width: 0; }
+.course-card-face { padding: .7rem; }
+.course-card-face img { height: 7rem; }
+.course-card-face .badge { font-size: .68rem; padding: .2rem .45rem; }
+@media (min-width: 720px) {
+  .hero-refined-inner { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: center; gap: 2rem; padding-top: 2rem; padding-bottom: 2.5rem; }
+  .hero-refined-media { grid-column: 1; grid-row: 1; }
+  .hero-refined-image { height: clamp(18rem, 34vw, 25rem); }
+  .hero-refined-copy { grid-column: 2; grid-row: 1; }
+  .grid-cards.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1120px) {
+  .grid-cards.cols-5 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  .hero-refined-inner { gap: .8rem; }
+  .hero-refined-image { height: clamp(10rem, 44vw, 14rem); }
+  .hero-refined-copy h1 { font-size: clamp(1.65rem, 7vw, 2.15rem); }
+  .course-card-face { gap: .4rem; padding: .55rem; }
+  .course-card-face img { height: 5.5rem; }
+  .course-card-face h2 { font-size: .86rem; }
+  .course-card-face .btn { min-height: 2.35rem; padding: .4rem .55rem; font-size: .78rem; }
+  .course-card-face p { font-size: .68rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-refined * { scroll-behavior: auto; transition: none !important; }
+}
