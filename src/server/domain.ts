@@ -8,6 +8,7 @@ import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBra
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { imageUrl, playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
+import { notifyCourseInstructor, notifyRoles, notifyUser } from "@/server/notifications";
 
 const service = { id: "", role: "service" };
 
@@ -110,6 +111,7 @@ export async function registerAccount(input: {
     text: `Welcome, ${name}.\n\nConfirm your email:\n${verifyUrl}\n\n${minor ? "Your guardian also has 14 days to confirm the account. Until then you can browse and watch free previews. Only your guardian can pay.\n\n" : ""}If you did not create this account, you can ignore this message.`,
   });
   await audit(name, "Registered", `${email} terms ${TERMS_VERSION}`);
+  await notifyRoles(["admin"], { kind: "registration", title: "New learner registration", message: `${name} created a learner account.`, href: "/admin/users" });
   const showLinks = !mailConfigured();
   return { verifyUrl: showLinks ? verifyUrl : null, guardianUrl: showLinks ? guardianUrl : null };
 }
@@ -212,6 +214,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
   const user = await mustUser(userId);
   assertActive(user);
   assertVerified(user);
+  if (user.role !== "student") throw new AppError("Only student accounts can enrol in courses.");
   await assertCanStudy(user);
   const course = await mustCourse(slug);
   if (course.status !== "published") throw new AppError("That course is not in the catalogue.");
@@ -221,11 +224,17 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
     await writeEnrolment(userId, slug, "free");
     await sendEmail({ to: user.email, subject: `You joined ${course.title}`, text: `You are enrolled on ${course.title}. Open it here:\n${origin}/learn/${slug}` });
     await audit(user.name, "Enrolled", slug);
+    await notifyUser(userId, { kind: "enrolment", title: "Course enrolment confirmed", message: `You are enrolled in ${course.title}.`, href: `/learn/${slug}` });
+    await notifyCourseInstructor(slug, { kind: "enrolment", title: "New course enrolment", message: `${user.name} enrolled in ${course.title}.`, href: "/instructor/students" });
+    await notifyRoles(["admin"], { kind: "enrolment", title: "New course enrolment", message: `${user.name} enrolled in ${course.title}.`, href: "/admin/enrolments" });
     return { status: "enrolled" as const };
   }
   if ((await liveSubscription(userId)) && course.subscription_eligible && course.owner === "leenkonnect") {
     await writeEnrolment(userId, slug, "subscription");
     await sendEmail({ to: user.email, subject: `You joined ${course.title}`, text: `Your subscription covers ${course.title}.\n${origin}/learn/${slug}` });
+    await notifyUser(userId, { kind: "enrolment", title: "Course enrolment confirmed", message: `Your subscription gives you access to ${course.title}.`, href: `/learn/${slug}` });
+    await notifyCourseInstructor(slug, { kind: "enrolment", title: "New course enrolment", message: `${user.name} enrolled in ${course.title}.`, href: "/instructor/students" });
+    await notifyRoles(["admin"], { kind: "enrolment", title: "New course enrolment", message: `${user.name} enrolled in ${course.title}.`, href: "/admin/enrolments" });
     return { status: "enrolled" as const };
   }
   return { status: "payment" as const };
@@ -235,6 +244,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const user = await mustUser(input.userId);
   assertActive(user);
   assertVerified(user);
+  if (user.role !== "student") throw new AppError("Only student accounts can purchase courses or subscriptions.");
   const gate = await accountGate(user);
   if ((gate === "pending" || gate === "revoked" || gate === "too_young") && input.payer !== "guardian") {
     throw new AppError("Only a parent or guardian can pay while this account is waiting for confirmation.");
@@ -348,6 +358,9 @@ export async function fulfilPayment(reference: string) {
     text: `Receipt ${reference}\n${payment.description}\nPrice: ₦${net}\nVAT: ₦${vat}\nTotal: ₦${total}\nThis ${paymentsMode() === "simulated" ? "was a simulated payment. No money moved." : "payment was received."}`,
   });
   await audit(user.name, "Payment succeeded", reference);
+  await notifyUser(user.id, { kind: "payment", title: "Payment received", message: `Your payment for ${payment.description} was received.`, href: "/student/payments" });
+  await notifyRoles(["admin"], { kind: "payment", title: "Payment received", message: `A payment was received for ${payment.description}.`, href: "/admin/transactions" });
+  if (payment.course_slug) await notifyCourseInstructor(payment.course_slug, { kind: "payment", title: "Course sale", message: `A learner purchased ${payment.description}.`, href: "/instructor/earnings" });
 }
 
 export async function applyPaystackEvent(raw: string, signature: string | null) {
@@ -549,6 +562,8 @@ export async function submitAssignmentWork(userId: string, assignmentId: string,
       [nid(), submissionId, body, file?.name ?? "", file?.data ?? null, link, late, penalty.percent],
     ),
   );
+  await notifyCourseInstructor(task.course_slug, { kind: "submission", title: "New assignment submission", message: `${user.name} submitted work for an assignment.`, href: "/instructor/submissions" });
+  await notifyRoles(["admin"], { kind: "submission", title: "New assignment submission", message: `${user.name} submitted course work.`, href: "/admin" });
   return { daysLate: late, penalty: penalty.percent };
 }
 
@@ -577,6 +592,7 @@ export async function gradeAttempt(actorId: string, submissionId: string, decisi
   await asActor(service, () => sql("update submissions set status = $2 where id = $1", [submissionId, decision]));
   if (decision === "graded") await maybeCertify(row.user_id, row.course_slug);
   await audit(actor.name, decision === "graded" ? "Graded submission" : "Requested revision", submissionId);
+  await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your instructor has graded your submission." : "Your instructor has requested a revision to your submission.", href: "/student" });
 }
 
 export async function addDiscussionPost(userId: string, slug: string, title: string, body: string) {
@@ -893,6 +909,8 @@ export async function setCourseStatus(actorId: string, slug: string, status: str
     await asActor(service, () => sql("update courses set status = $2 where slug = $1", [slug, status]));
   } else throw new AppError("You cannot change this status.");
   await audit(actor.name, "Course status", `${slug} ${status}`);
+  if (status === "under_review") await notifyRoles(["admin", "course_manager"], { kind: "course_review", title: "Course submitted for review", message: `${course.title} is awaiting approval.`, href: "/manage/courses" });
+  if (status === "published" && course.instructor_id) await notifyUser(course.instructor_id, { kind: "course_published", title: "Your course is published", message: `${course.title} is now published.`, href: "/instructor" });
 }
 
 export async function applyToTeach(userId: string, areas: string, outline: string, termsAccepted: boolean) {
@@ -907,6 +925,7 @@ export async function applyToTeach(userId: string, areas: string, outline: strin
     ),
   );
   await audit(user.name, "Applied to teach", `${user.email} terms ${TERMS_VERSION}`);
+  await notifyRoles(["admin", "course_manager"], { kind: "instructor_application", title: "New instructor application", message: `${user.name} has applied to teach.`, href: "/manage/instructors" });
 }
 
 export async function setApplicationStatus(actorId: string, applicationId: string, status: string, note: string) {
@@ -917,6 +936,7 @@ export async function setApplicationStatus(actorId: string, applicationId: strin
   await asActor(service, () => sql("update applications set status = $2, note = $3 where id = $1", [applicationId, status, note.trim()]));
   if (status === "approved") await asActor(service, () => sql("update users set role = 'instructor' where id = $1 and role = 'student'", [rows[0].user_id]));
   await audit(actor.name, "Instructor application", `${applicationId} ${status}`);
+  await notifyUser(rows[0].user_id, { kind: "application", title: status === "approved" ? "Instructor application approved" : "Instructor application updated", message: status === "approved" ? "Your instructor application has been approved." : `Your instructor application status is now ${status.replaceAll("_", " ")}.`, href: "/profile" });
 }
 
 export async function setUserAccount(actorId: string, userId: string, patch: { role?: string; status?: string }) {
@@ -932,12 +952,15 @@ export async function setUserAccount(actorId: string, userId: string, patch: { r
 export async function addSupportRequest(userId: string | null, topic: string, body: string) {
   if (topic.trim().length < 3 || body.trim().length < 10) throw new AppError("Describe what you need help with.");
   await asActor(service, () => sql("insert into support_requests (id, user_id, topic, body, status) values ($1,$2,$3,$4,'open')", [nid(), userId, topic.trim(), body.trim()]));
+  await notifyRoles(["admin", "support_officer"], { kind: "support", title: "New support request", message: topic.trim(), href: "/support" });
 }
 
 export async function setSupportStatus(actorId: string, id: string, status: string) {
   const actor = await mustUser(actorId);
   if (actor.role !== "admin" && actor.role !== "support_officer") throw new AppError("You cannot update support requests.");
+  const rows = await asActor(service, () => sql<{ user_id: string | null; topic: string }>("select user_id, topic from support_requests where id = $1", [id]));
   await asActor(service, () => sql("update support_requests set status = $2 where id = $1", [id, status]));
+  if (rows[0]?.user_id) await notifyUser(rows[0].user_id, { kind: "support_update", title: "Support request updated", message: "Your request \"" + rows[0].topic + "\" is now " + status.replaceAll("_", " ") + ".", href: "/help" });
 }
 
 export async function saveSettings(actorId: string, input: { monthly: number; annual: number; whatsapp: string; vatEnabled: boolean; vatRate: number; quizAttempts: number; quizLockHours: number; assignmentSubmissions: number }) {
@@ -1082,7 +1105,7 @@ async function uniqueCertificateId(): Promise<string> {
   return `SK-${new Date().getFullYear()}-${nid()}`;
 }
 
-async function issueToken(userId: string, purpose: string, origin: string, path: string) {
+export async function issueToken(userId: string, purpose: string, origin: string, path: string) {
   const token = randomBytes(32).toString("base64url");
   const hours = purpose === "reset" ? 1 : purpose === "verify" ? 24 : 24 * 14;
   const expires = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
@@ -1099,7 +1122,7 @@ async function consumeToken(token: string, purpose: string) {
   return rows[0].user_id;
 }
 
-async function saveSession(userId: string) {
+export async function saveSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   await asActor(service, () => sql("insert into sessions (id, user_id, token_hash, expires_at) values ($1,$2,$3,$4)", [nid(), userId, sha256(token), expires]));
@@ -1317,7 +1340,7 @@ export async function accountGate(user: UserRow | null): Promise<AccountGate> {
 }
 
 async function assertCanStudy(user: UserRow) {
-  if (user.role !== "student") return;
+  if (user.role !== "student") throw new AppError("This activity is available to student accounts only.");
   const gate = await accountGate(user);
   if (gate === "adult" || gate === "confirmed") return;
   throw new AppError("A parent or guardian needs to confirm this account before you can enrol, pay, or join a discussion. Until then you can browse and watch free previews.");

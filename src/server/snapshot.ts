@@ -51,6 +51,8 @@ export async function loadSnapshot() {
   const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
   const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
   const userId = user?.id ?? "";
+  const notificationRows = userId ? await asActor(service, () => sql<Record<string, unknown>>("select id, kind, title, message, href, created_at, read_at from notifications where user_id = $1 order by created_at desc limit 30", [userId])) : [];
+  const unreadNotificationRows = userId ? await asActor(service, () => sql<{ count: number }>("select count(*)::int as count from notifications where user_id = $1 and read_at is null", [userId])) : [];
   const enrolments = user
     ? await asActor(service, () =>
         sql<Record<string, unknown>>(
@@ -403,6 +405,16 @@ export async function loadSnapshot() {
       payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },
+    notifications: notificationRows.map((row) => ({
+      id: String(row.id),
+      kind: String(row.kind),
+      title: String(row.title),
+      message: String(row.message || ""),
+      href: String(row.href || "/notifications"),
+      createdAt: iso(row.created_at),
+      readAt: row.read_at ? iso(row.read_at) : null,
+    })),
+    unreadNotificationCount: Number(unreadNotificationRows[0]?.count ?? 0),
     viewer: { gate, under18 },
     courses,
     curricula,

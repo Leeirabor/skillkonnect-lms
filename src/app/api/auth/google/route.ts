@@ -26,6 +26,8 @@ export async function GET(request: Request) {
   jar.set("sk_google_state", state, cookieOptions);
   jar.set("sk_google_nonce", nonce, cookieOptions);
   jar.set("sk_google_verifier", verifier, cookieOptions);
+  const intent = new URL(request.url).searchParams.get("intent") === "signup" ? "signup" : "login";
+  jar.set("sk_google_intent", intent, cookieOptions);
   const callback = new URL("/api/auth/google/callback", base).toString();
   const target = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   target.search = new URLSearchParams({

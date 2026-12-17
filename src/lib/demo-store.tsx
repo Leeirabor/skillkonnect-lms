@@ -20,6 +20,7 @@ import {
   lessonResourceAction,
   moduleTitleAction,
   logoutAction,
+  markNotificationReadAction,
   passwordAction,
   playbackAction,
   postAction,
@@ -142,6 +143,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     requestGuardianPay: (kind: "course" | "subscription", slug: string, planId: string) => guardianPayRequestAction(kind, slug, planId),
     changePassword: (current: string, next: string) => run(passwordAction(current, next)),
     refund: (id: string, billingError = false) => run(refundAction(id, billingError)),
+    markNotificationRead: async (id: string) => run(markNotificationReadAction(id)),
     signOut: async () => {
       await logoutAction();
       refresh();

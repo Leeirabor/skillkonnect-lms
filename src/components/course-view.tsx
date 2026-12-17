@@ -25,7 +25,7 @@ export function CourseView({ slug }: { slug: string }) {
   }
 
   const status = demo.courseStatus[slug] ?? course.status;
-  const staff = demo.role !== "student";
+  const staff = demo.realRole !== "student";
   const enrolled = demo.enrolments.some((item) => item.studentId === demo.viewerId && item.courseSlug === slug && item.status !== "refunded");
   const modules = demo.curricula[slug] ?? [];
   const preview = modules.flatMap((mod) => mod.lessons).find((lesson) => lesson.preview);
@@ -112,12 +112,13 @@ export function CourseView({ slug }: { slug: string }) {
           <div className="card stack">
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
-            {waiting && preview ? (
+            {staff ? <p className="notice">You are signed in with a staff account. Course enrolment and purchases are available to student accounts only.</p> : null}
+            {!staff && waiting && preview ? (
               <Link className="btn btn-primary" href={`/learn/${slug}/${preview.id}`}>
                 Watch the free preview
               </Link>
             ) : null}
-            {waiting && course.priceNaira > 0 ? (
+            {!staff && waiting && course.priceNaira > 0 ? (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -129,7 +130,7 @@ export function CourseView({ slug }: { slug: string }) {
                 Email a payment link to my guardian
               </button>
             ) : null}
-            {!waiting && course.priceNaira === 0 ? (
+            {!staff && !waiting && course.priceNaira === 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
@@ -150,7 +151,7 @@ export function CourseView({ slug }: { slug: string }) {
                 </button>
               )
             ) : null}
-            {!waiting && course.priceNaira > 0 ? (
+            {!staff && !waiting && course.priceNaira > 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning

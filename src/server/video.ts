@@ -80,7 +80,7 @@ export async function uploadImage(file: Buffer): Promise<string> {
 
 export function imageUrl(publicId: string): string | null {
   if (!publicId || !cloudinaryReady()) return null;
-  return cloudinaryClient().url(publicId, { secure: true, sign_url: true, transformation: [{ width: 800, crop: "limit", quality: "auto", fetch_format: "auto" }] });
+  return cloudinaryClient().url(publicId, { secure: true, transformation: [{ width: 800, crop: "limit", quality: "auto", fetch_format: "auto" }] });
 }
 
 export function playbackUrl(stored: StoredVideo | null, quality: VideoQuality): string | null {

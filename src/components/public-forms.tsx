@@ -6,7 +6,7 @@ import { brand, faqs, PRICE_NOTE, refunds, TERMS_VERSION } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import { vatOf } from "@/server/rules";
-import { forgotAction, loginAction, signupAction } from "@/server/actions";
+import { forgotAction, googleSignupCompleteAction, loginAction, signupAction } from "@/server/actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -64,7 +64,7 @@ export function LoginForm({ googleError = "" }: { googleError?: string }) {
             {busy ? "Please wait" : "Log in"}
           </button>
           <a className="btn btn-secondary text-center" href="/api/auth/google">Continue with Google</a>
-          <p className="hint">Google sign-in is available for existing SkillKonnect accounts. New learners should create an account first.</p>
+          <p className="hint">You can use Google to sign in to an existing account or create a new account.</p>
           <Link href="/forgot-password">Forgot password</Link>
           <Link href="/signup">Create an account</Link>
         </form>
@@ -216,6 +216,66 @@ export function SignupForm() {
             {busy ? "Please wait" : "Create account"}
           </button>
         </form>
+        <a className="btn btn-secondary text-center" href="/api/auth/google?intent=signup">Sign up with Google</a>
+        <p className="hint">Google sign-up will ask for your date of birth and required consent details.</p>
+      </div>
+    </div>
+  );
+}
+
+export function GoogleSignupCompleteForm() {
+  const router = useRouter();
+  const [dob, setDob] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const age = ageFromDob(dob);
+  const minor = age != null && age >= 13 && age < 18;
+  return (
+    <div className="wrap py-8">
+      <div className="mx-auto grid max-w-lg gap-4">
+        <h1 className="text-3xl">Complete your Google sign-up</h1>
+        <p>Your Google email has been verified. Complete these details to create your SkillKonnect learner account.</p>
+        <form className="card stack" onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const years = ageFromDob(String(data.get("dob") ?? ""));
+          if (years == null) { setError("Enter a real date of birth."); return; }
+          if (years < 13) { setError("SkillKonnect is for learners aged 13 and over."); return; }
+          if (!data.get("consent")) { setError("Accept the Terms and Privacy notice to continue."); return; }
+          const guardian = years < 18 ? {
+            name: String(data.get("guardianName") ?? ""),
+            email: String(data.get("guardianEmail") ?? ""),
+            phone: String(data.get("guardianPhone") ?? ""),
+            relationship: String(data.get("relationship") ?? ""),
+            consent: Boolean(data.get("guardianConsent")),
+          } : undefined;
+          if (guardian && !guardian.consent) { setError("A parent or guardian must consent."); return; }
+          setBusy(true);
+          const result = await googleSignupCompleteAction({ name: String(data.get("name") ?? ""), dateOfBirth: String(data.get("dob") ?? ""), consent: true, guardian });
+          setBusy(false);
+          if (!result.ok) { setError(result.error); return; }
+          router.push("/student");
+          router.refresh();
+        }}>
+          <label className="field"><span>Full name</span><input name="name" autoComplete="name" required minLength={2} /></label>
+          <label className="field"><span>Date of birth</span><input name="dob" type="date" required value={dob} onChange={(event) => { setDob(event.target.value); setError(""); }} autoComplete="bday" /></label>
+          {age != null && age < 13 ? <p className="error" role="alert">SkillKonnect is for learners aged 13 and over.</p> : null}
+          {minor ? (
+            <fieldset className="stack">
+              <legend className="font-semibold">Parent or guardian</legend>
+              <p className="hint">Learners aged 13 to 17 need guardian consent. They can browse and watch free previews until the guardian confirms. Only the guardian can pay.</p>
+              <label className="field"><span>Guardian full name</span><input name="guardianName" autoComplete="name" required /></label>
+              <label className="field"><span>Guardian email</span><input name="guardianEmail" type="email" autoComplete="email" required /></label>
+              <label className="field"><span>Guardian phone</span><input name="guardianPhone" type="tel" autoComplete="tel" required /></label>
+              <label className="field"><span>Relationship</span><select name="relationship" defaultValue="" required><option value="" disabled>Choose</option><option>Parent</option><option>Legal guardian</option><option>Grandparent</option></select></label>
+              <label className="flex min-h-11 items-start gap-3"><input className="mt-1 h-5 w-5" name="guardianConsent" type="checkbox" /><span>I am the parent or guardian and I consent to this learner using SkillKonnect.</span></label>
+            </fieldset>
+          ) : null}
+          <label className="flex min-h-11 items-start gap-3"><input className="mt-1 h-5 w-5" name="consent" type="checkbox" /><span>I agree to the <Link href="/terms">Terms</Link> (version {TERMS_VERSION}), the <Link href="/privacy">Privacy notice</Link>, the <Link href="/refund-policy">Refund policy</Link> and the <Link href="/community-guidelines">Community guidelines</Link>.</span></label>
+          {error ? <p className="error" role="alert">{error}</p> : null}
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Creating account…" : "Create SkillKonnect account"}</button>
+        </form>
+        <Link href="/signup">Use email and password instead</Link>
       </div>
     </div>
   );
