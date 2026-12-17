@@ -4,22 +4,15 @@ import { categories } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useRecentCourses } from "@/lib/recent-courses";
 
-export function Catalogue() {
+export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
   const demo = useDemo();
   const courses = demo.courses;
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>([]);
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setQuery(params.get("q") ?? "");
-    try {
-      const stored = JSON.parse(window.localStorage.getItem("sk_recent_courses") ?? "[]") as unknown;
-      if (Array.isArray(stored)) setRecentlyViewedSlugs(stored.filter((item): item is string => typeof item === "string").slice(0, 8));
-    } catch { setRecentlyViewedSlugs([]); }
-  }, []);
+  const recentlyViewedSlugs = useRecentCourses();
   const [category, setCategory] = useState("all");
   const [format, setFormat] = useState("all");
   const [price, setPrice] = useState("all");
