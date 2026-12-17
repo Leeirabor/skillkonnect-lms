@@ -56,6 +56,7 @@ export function Builder({ slug }: { slug: string }) {
   const modules = demo.curricula[slug] ?? [];
   const [moduleId, setModuleId] = useState(modules[0]?.id ?? "");
   const [note, setNote] = useState("");
+  const [uploading, setUploading] = useState("");
   const [moduleTitles, setModuleTitles] = useState<Record<string, string>>({});
   const [newModuleTitle, setNewModuleTitle] = useState("");
   const [newModuleWeek, setNewModuleWeek] = useState(String(Math.max(0, ...modules.map((item) => item.week)) + 1));
@@ -91,11 +92,12 @@ export function Builder({ slug }: { slug: string }) {
             const input = event.currentTarget.elements.namedItem("courseImage");
             const file = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
             if (!file) { setNote("Choose an image first."); return; }
+            setUploading("Course image is uploading…"); setNote("Your image is being uploaded. Please keep this page open.");
             const result = await demo.uploadCourseImage(slug, file);
-            setNote(result.ok ? "Course image uploaded." : result.error);
+            setUploading(""); setNote(result.ok ? "✓ Course image uploaded successfully." : "Upload failed: " + result.error);
           }}>
             <input name="courseImage" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Course card image" />
-            <button className="btn btn-secondary" type="submit">Upload course image</button>
+            <button className="btn btn-secondary" type="submit" disabled={Boolean(uploading)}>{uploading ? "Uploading…" : "Upload course image"}</button>
           </form>
           <p className="hint">Use JPG, PNG or WebP, up to 5 MB.</p>
         </section>
@@ -145,13 +147,14 @@ export function Builder({ slug }: { slug: string }) {
                         const input = event.currentTarget.elements.namedItem("file");
                         const chosen = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
                         if (!chosen) return;
+                        setUploading("Video is uploading…"); setNote("Your video is being uploaded. Large videos may take a few minutes. Please keep this page open.");
                         const result = await demo.uploadVideo(lesson.id, chosen);
-                        setNote(result.ok ? "Video stored." : result.error);
+                        setUploading(""); setNote(result.ok ? "✓ Video uploaded successfully." : "Upload failed: " + result.error);
                       }}
                     >
                       <input name="file" type="file" accept="video/*" aria-label={`Video for ${lesson.title}`} />
-                      <button className="btn btn-secondary" type="submit">
-                        Upload video
+                      <button className="btn btn-secondary" type="submit" disabled={Boolean(uploading)}>
+                        {uploading ? "Uploading…" : "Upload video"}
                       </button>
                     </form>
                     <details className="sm:col-span-2">
@@ -182,8 +185,9 @@ export function Builder({ slug }: { slug: string }) {
                         const input = event.currentTarget.elements.namedItem("resourceFile");
                         const file = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
                         if (!file) { setNote("Choose a document first."); return; }
+                        setUploading("Document is uploading…"); setNote("Your document is being uploaded. Please keep this page open.");
                         const result = await demo.uploadLessonResource(lesson.id, file, String(data.get("resourceTitle") ?? ""));
-                        setNote(result.ok ? "Lesson document uploaded." : result.error);
+                        setUploading(""); setNote(result.ok ? "✓ Lesson document uploaded successfully." : "Upload failed: " + result.error);
                       }}>
                         <label className="field">
                           <span>Document title</span>
@@ -194,7 +198,7 @@ export function Builder({ slug }: { slug: string }) {
                           <input name="resourceFile" type="file" accept=".pdf,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx" />
                         </label>
                         <p className="hint">PDF, Word, PowerPoint, Excel or text · up to 10 MB.</p>
-                        <button className="btn btn-secondary" type="submit">Upload document</button>
+                        <button className="btn btn-secondary" type="submit" disabled={Boolean(uploading)}>{uploading ? "Uploading…" : "Upload document"}</button>
                       </form>
                     </details>
                   </li>
@@ -252,7 +256,8 @@ export function Builder({ slug }: { slug: string }) {
           ) : null}
         </div>
         {status === "under_review" ? <p>Waiting for a course manager. Instructors cannot publish their own course.</p> : null}
-        {note ? <p role="status">{note}</p> : null}
+        {uploading ? <p className="notice" role="status" aria-live="polite">{uploading}</p> : null}
+        {note ? <p role="status" aria-live="polite">{note}</p> : null}
       </div>
     </Workspace>
   );
