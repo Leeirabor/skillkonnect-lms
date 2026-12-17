@@ -7,6 +7,7 @@ import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } f
 import { canAccessLesson, nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 function useAccess(slug: string, preview = false) {
   const demo = useDemo();
@@ -124,6 +125,7 @@ export function CourseHome({ slug }: { slug: string }) {
   const course = demo.getCourse(slug);
   const access = useAccess(slug);
   const [completionMessage, setCompletionMessage] = useState("");
+  const router = useRouter();
   if (!course) return <Missing />;
   const progress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
@@ -138,6 +140,8 @@ export function CourseHome({ slug }: { slug: string }) {
     const latest = row?.attempts[row.attempts.length - 1];
     return row?.status !== "graded" || latest?.grade == null || recordedGrade(latest.grade, latest.penaltyPercent) < PASS_MARK;
   });
+  const lessonsComplete = completedLessons === courseLessons.length;
+  const canCompleteCourse = lessonsComplete && pendingQuizzes === 0 && pendingAssignments.length === 0;
   const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
   const myReview = demo.myReviews.find((item) => item.courseSlug === slug);
@@ -177,7 +181,7 @@ export function CourseHome({ slug }: { slug: string }) {
             })}
           </div>
         </details> : null}
-        {certificate ? <Link className="btn btn-primary self-start" href="/student">View certificate</Link> : progress === 100 ? <button type="button" className="btn btn-primary self-start" onClick={async () => { const result = await demo.completeCourse(slug); setCompletionMessage(result.ok ? "Course completed. Your certificate is available in your learner dashboard." : result.error); }}>Complete course</button> : null}
+        {certificate ? <Link className="btn btn-primary self-start" href={`/student/certificates/${certificate.id}`}>View certificate</Link> : canCompleteCourse ? <button type="button" className="btn btn-primary self-start" onClick={async () => { const result = await demo.completeCourse(slug); if (result.ok) router.push(`/student/certificates/${result.certificateId}`); else setCompletionMessage(result.error); }}>Complete course</button> : null}
         {completionMessage ? <p className="text-sm" role="status">{completionMessage}</p> : null}
       </section> : null}
       <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 (${course.ratingCount} verified ratings)` : "No course ratings yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
