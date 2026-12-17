@@ -457,6 +457,22 @@ export async function loadSnapshot() {
         .map((reply) => ({ id: String(reply.id), authorId: String(reply.user_id), body: String(reply.body), createdAt: iso(reply.created_at) })),
     }));
 
+  const cohortRows = user ? await asActor(service, () => sql<Record<string, unknown>>(
+    staff
+      ? `select c.*,(select count(*)::int from enrolments e where e.cohort_id=c.id and e.status in ('active','completed')) as learner_count from cohorts c order by c.starts_at`
+      : instructor
+        ? `select c.*,(select count(*)::int from enrolments e where e.cohort_id=c.id and e.status in ('active','completed')) as learner_count from cohorts c where c.instructor_id=$1 order by c.starts_at`
+        : `select c.*,(select count(*)::int from enrolments e2 where e2.cohort_id=c.id and e2.status in ('active','completed')) as learner_count from cohorts c join enrolments e on e.cohort_id=c.id where e.user_id=$1 and e.status in ('active','completed') order by c.starts_at`,
+    staff || instructor ? (instructor ? [userId] : []) : [userId],
+  )) : [];
+  const attendanceRows = user ? await asActor(service, () => sql<Record<string, unknown>>(
+    staff
+      ? "select * from cohort_attendance order by marked_at desc"
+      : instructor
+        ? "select a.* from cohort_attendance a join cohorts c on c.id=a.cohort_id where c.instructor_id=$1 order by a.marked_at desc"
+        : "select * from cohort_attendance where student_id=$1 order by marked_at desc",
+    staff || !instructor ? (staff ? [] : [userId]) : [userId],
+  )) : [];
   const studentCount = staff ? users.filter((item) => item.role === "student").length : 0;
   const paid = scopedPayments.filter((item) => item.status === "paid").reduce((sum, item) => sum + Number(item.amount_naira), 0);
 
@@ -621,8 +637,8 @@ export async function loadSnapshot() {
       confirmIp: String(row.confirm_ip || ""),
     })),
     audit: audit.map((row) => ({ id: String(row.id), at: iso(row.created_at), actor: String(row.actor_name), action: String(row.action), target: String(row.target) })),
-    cohorts: [] as [],
-    attendance: [] as [],
+    cohorts: cohortRows.map(row=>({id:String(row.id),name:String(row.name),courseSlug:String(row.course_slug),status:String(row.status),startsAt:iso(row.starts_at),endsAt:iso(row.ends_at),learnerCount:Number(row.learner_count||0)})),
+    attendance: attendanceRows.map(row=>({id:String(row.id),cohortId:String(row.cohort_id),sessionId:String(row.session_id),studentId:String(row.student_id),status:String(row.status),markedAt:iso(row.marked_at)})),
     names: { ...names, ...Object.fromEntries(courses.map((course) => [course.instructorId, course.instructorName])) },
     plans: [
       { id: "monthly", name: "Monthly", priceNaira: settings.monthly, interval: "each month", detail: "Cancel any time. The current period is not refunded, except for a billing error." },
