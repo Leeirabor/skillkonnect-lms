@@ -351,7 +351,7 @@ export function Profile() {
         className="card stack max-w-xl"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode, payoutMobile: profile.payoutMobile });
+          const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, occupation: profile.occupation, interests: profile.interests, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode, payoutMobile: profile.payoutMobile });
           if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode, payoutMobile: result.payoutMobile, payoutSubaccountReady: result.payoutSubaccountReady }); setSaved(result.payoutSubaccountReady ? "Profile saved. Flutterwave direct-settlement account is ready." : result.payoutAccountVerified ? "Profile saved. Direct instructor settlement is pending Flutterwave marketplace approval." : "Profile saved."); } else setSaved(result.error);
         }}
       >
@@ -367,6 +367,15 @@ export function Profile() {
         <label className="field">
           <span>Short bio</span>
           <textarea value={profile.bio} onChange={(event) => setProfile({ ...profile, bio: event.target.value })} />
+        </label>
+        <label className="field">
+          <span>Occupation</span>
+          <input value={profile.occupation} maxLength={100} onChange={(event) => setProfile({ ...profile, occupation: event.target.value })} placeholder="e.g. Student, Business owner, Developer" />
+        </label>
+        <label className="field">
+          <span>Learning interests</span>
+          <input value={profile.interests.join(", ")} onChange={(event) => setProfile({ ...profile, interests: event.target.value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 12) })} placeholder="e.g. Web development, Cloud, Cybersecurity" />
+          <span className="hint">Separate interests with commas. We use these to suggest relevant courses.</span>
         </label>
         {demo.realRole === "instructor" ? (
           <section className="card stack">
