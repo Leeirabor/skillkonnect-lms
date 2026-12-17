@@ -337,7 +337,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     await assert.rejects(
       updateProfile(instructorId, {
         name: "Course Instructor", location: "Lagos", bio: "", portfolioPublic: false,
-        payoutBankCode: "044", payoutAccountNumber: "9876543210", payoutBranchCode: "", payoutMobile: "08012345678",
+        payoutBankCode: "044", payoutAccountNumber: "0123456789", payoutBranchCode: "", payoutMobile: "08012345679",
       }),
       /checkout session is still open/,
     );
