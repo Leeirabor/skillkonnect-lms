@@ -271,6 +271,7 @@ export function Workspace({
               ["/admin/certificates", "Certificates"],
               ["/admin/guardians", "Guardian consent"],
               ["/admin/support", "Support"],
+              ["/notifications", "Notifications"],
               ["/admin/audit", "Audit log"],
               ["/admin/settings", "Prices and settings"],
               ["/profile", "Profile"],
