@@ -210,6 +210,30 @@ export async function submitCareerAssessmentAction(targetRole: string, answers: 
 }
 
 
+export async function loadPublishedLearningPaths() {
+  const rows = await asActor(service, () => sql<Record<string, unknown>>(
+    `select p.id,p.slug,p.title,p.description,p.career_goal,p.skill_level,p.estimated_weeks,
+       co.slug as course_slug,co.title as course_title,lpc.position
+     from learning_paths p
+     join learning_path_courses lpc on lpc.path_id=p.id
+     join courses co on co.slug=lpc.course_slug
+     where p.published=true and co.status='published'
+     order by p.title,lpc.position`,
+  ));
+  const paths = new Map<string, {id:string;slug:string;title:string;description:string;careerGoal:string;skillLevel:string;estimatedWeeks:number;courses:{slug:string;title:string}[]}>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const path = paths.get(id) ?? {
+      id, slug:String(row.slug), title:String(row.title), description:String(row.description),
+      careerGoal:String(row.career_goal), skillLevel:String(row.skill_level),
+      estimatedWeeks:Number(row.estimated_weeks), courses:[],
+    };
+    path.courses.push({slug:String(row.course_slug),title:String(row.course_title)});
+    paths.set(id,path);
+  }
+  return [...paths.values()];
+}
+
 export async function loadLearnerGrowth() {
   const user=await viewer();
   const [pathRows, projectRows, assessmentRows, mentorRows, activityRows, preferenceRows] = await Promise.all([

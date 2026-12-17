@@ -7,10 +7,12 @@ import { formatDate, naira } from "@/lib/format";
 import { vatOf } from "@/server/rules";
 import { PriceBreakdown } from "@/components/public-forms";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; plan?: string }) {
   const demo = useDemo();
+  const router = useRouter();
   const course = slug ? demo.getCourse(slug) : undefined;
   const chosen = demo.plans.find((item) => item.id === plan) ?? demo.plans[0];
   const isSub = kind === "subscription";
@@ -21,6 +23,14 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
   const [busy, setBusy] = useState(false);
     const simulated = demo.paymentsMode === "simulated";
   const waiting = demo.viewer.gate === "pending";
+  const returnTo = isSub ? "/checkout?kind=subscription&plan=" + (chosen?.id ?? "monthly") : "/checkout?kind=course&slug=" + (slug ?? "");
+  useEffect(() => {
+    if (!demo.signedIn) router.replace("/login?next=" + encodeURIComponent(returnTo));
+  }, [demo.signedIn, returnTo, router]);
+
+  if (!demo.signedIn) {
+    return <div className="wrap py-8 stack"><h1 className="text-2xl">Sign in to continue</h1><p>We’ll return you to checkout after sign-in.</p><Link className="btn btn-primary self-start" href={"/login?next=" + encodeURIComponent(returnTo)}>Sign in</Link><Link className="font-semibold text-link" href={"/signup?next=" + encodeURIComponent(returnTo)}>Create account</Link></div>;
+  }
 
   if (!isSub && !course) {
     return (

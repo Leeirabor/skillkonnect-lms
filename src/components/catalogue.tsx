@@ -32,8 +32,7 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
     return courses.filter((course) => {
       if (course.status !== "published") return false;
       if (category !== "all" && course.category !== category) return false;
-      if (format === "self_paced" && !course.formats.includes("self_paced")) return false;
-      if (format === "cohort") return false;
+      if (format !== "all" && !course.formats.includes(format)) return false;
       if ((price === "free" || freeOnly) && course.priceNaira !== 0) return false;
       if (price === "paid" && course.priceNaira === 0) return false;
       if (!needle) return true;
@@ -77,6 +76,7 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
           <Link className="btn btn-secondary self-start" href="/student">My courses and progress</Link>
         </section>
       </> : <><h1 className="text-3xl">Courses</h1><p className="lede">Search and explore published courses.</p></>}
+      <Link className="font-semibold text-link self-start" href="/career-paths">Explore courses by career path</Link>
       <section className={`catalogue-filter-wrap ${filtersOpen ? "filters-open" : ""}`}>
         <button type="button" className="catalogue-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           <span>Filters</span><span className="text-sm text-muted">{category === "all" && format === "all" && price === "all" && !freeOnly ? "All courses" : "Filters applied"}</span><span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
@@ -98,8 +98,9 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
           <label className="field">
             <span>Format</span>
             <select value={format} onChange={(event) => setFormat(event.target.value)}>
-              <option value="all">Self-paced</option>
+              <option value="all">All formats</option>
               <option value="self_paced">Self-paced</option>
+              <option value="cohort">Cohort-based</option>
             </select>
           </label>
           <label className="field">
@@ -119,7 +120,6 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
         </div>
       </section>
 
-      <p>A subscription covers Leenkonnect’s own courses only. It never includes an instructor’s course.</p>
       <p className="font-semibold" role="status">
         {visible.length} {visible.length === 1 ? "course" : "courses"}
       </p>
@@ -139,12 +139,12 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
                     <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-32 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
                     <div className="flex flex-wrap gap-1">
                       {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
-                      {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
+                      {course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
+                      <span className={course.owner === "leenkonnect" ? "badge badge-muted" : "badge badge-outline"}>{course.owner === "leenkonnect" ? "Leenkonnect" : "Instructor"}</span>
                     </div>
                     <h2 className="text-base font-semibold leading-snug"><Link href={`/courses/${course.slug}`}>{course.title}</Link></h2>
                     <p className="text-xs text-muted">{course.enrolledCount} enrolled · {course.level}</p>
                     <p className="text-xs text-muted">{course.ratingCount > 0 ? `★ ${course.rating.toFixed(1)} · ${course.ratingCount} ratings` : "Not yet rated"}</p>
-                    <span className="mt-auto text-sm font-semibold text-link">Hover or focus for details ↗</span>
                   </div>
                   <div className="course-card-face course-card-back card flex flex-col gap-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">{course.category}</p>

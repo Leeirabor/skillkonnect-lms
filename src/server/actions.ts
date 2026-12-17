@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
 import { registerGoogleAccount } from "@/server/google-registration";
 import { markNotificationRead } from "@/server/notifications";
-import { AppError, addAssignmentTask, addAssignmentTasks, addQuizQuestions, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachProfileImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitCourseReview, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addAssignmentTasks, addQuizQuestions, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachProfileImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, completeCourse, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitCourseReview, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -154,6 +154,15 @@ export async function checkoutAction(input: { kind: "course" | "subscription"; s
   try {
     const user = await viewer();
     const result = await beginCheckout({ userId: user.id, origin: await origin(), ...input });
+    return { ok: true as const, ...result };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function completeCourseAction(slug: string) {
+  try {
+    const result = await completeCourse((await viewer()).id, slug);
     return { ok: true as const, ...result };
   } catch (error) {
     return fail(error);

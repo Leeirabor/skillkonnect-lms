@@ -1,12 +1,13 @@
 "use client";
 
-import { BulletList, CohortBanner, Locked, Progress } from "@/components/bits";
+import { BulletList, Locked, Progress } from "@/components/bits";
 import { useDemo } from "@/lib/demo-store";
-import { lateRule, refunds, videoNote } from "@/lib/copy";
+import { lateRule, PASS_MARK, refunds, videoNote } from "@/lib/copy";
 import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } from "@/lib/format";
 import { canAccessLesson, nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 function useAccess(slug: string, preview = false) {
   const demo = useDemo();
@@ -123,10 +124,28 @@ export function CourseHome({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
   const access = useAccess(slug);
+  const [completionMessage, setCompletionMessage] = useState("");
+  const router = useRouter();
   if (!course) return <Missing />;
-  const progress = progressPercent(slug, demo.completed, demo.curricula);
+  const lessonProgress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
   const mine = demo.assignments.filter((item) => item.courseSlug === slug);
+  const courseQuizzes = demo.quizList.filter((item) => item.courseSlug === slug);
+  const courseLessons = (demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons);
+  const completedLessons = courseLessons.filter((lesson) => demo.completed.includes(lesson.id)).length;
+  const passedQuizzes = courseQuizzes.filter((item) => demo.quizzes[item.id]?.passed).length;
+  const pendingQuizzes = courseQuizzes.length - passedQuizzes;
+  const pendingAssignments = mine.filter((item) => {
+    const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+    const latest = row?.attempts[row.attempts.length - 1];
+    return row?.status !== "graded" || latest?.grade == null || recordedGrade(latest.grade, latest.penaltyPercent) < PASS_MARK;
+  });
+  const lessonsComplete = completedLessons === courseLessons.length;
+  const totalRequirements = courseLessons.length + courseQuizzes.length + mine.length;
+  const completedRequirements = completedLessons + passedQuizzes + (mine.length - pendingAssignments.length);
+  const progress = totalRequirements ? Math.round((completedRequirements / totalRequirements) * 100) : lessonProgress;
+  const canCompleteCourse = lessonsComplete && pendingQuizzes === 0 && pendingAssignments.length === 0;
+  const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
   const myReview = demo.myReviews.find((item) => item.courseSlug === slug);
 
@@ -136,7 +155,39 @@ export function CourseHome({ slug }: { slug: string }) {
       <h1 className="text-3xl">{course.title}</h1>
       {demo.role !== "student" ? <p className="notice">Staff preview. Learners need an enrolment.</p> : null}
       {!access.ok ? <Gate slug={slug} reason={access.reason} /> : null}
+      <p className="text-sm font-semibold">Overall course progress: {progress}%</p>
       <Progress value={progress} />
+      {access.ok ? <section className="card stack">
+        <h2 className="text-lg font-bold">Course checklist</h2>
+        <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          <li>{completedLessons === courseLessons.length ? "✓" : "○"} Lessons: {completedLessons}/{courseLessons.length}</li>
+          <li>{courseQuizzes.length ? (pendingQuizzes === 0 ? "✓" : "○") + " Quizzes passed: " + passedQuizzes + "/" + courseQuizzes.length + (pendingQuizzes ? " · " + pendingQuizzes + " left" : "") : "✓ No quizzes required"}</li>
+          <li>{mine.length ? (pendingAssignments.length === 0 ? "✓" : "○") + " Graded tasks: " + (mine.length - pendingAssignments.length) + "/" + mine.length : "✓ No graded tasks required"}</li>
+        </ul>
+        {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
+        {pendingAssignments.map((item) => {
+          const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+          const latest = row?.attempts[row.attempts.length - 1];
+          const score = typeof latest?.grade === "number" ? recordedGrade(latest.grade, latest.penaltyPercent) : null;
+          return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : score !== null ? "Score " + score + "% / " + PASS_MARK + "% — resubmit to complete" : "Not submitted yet"}.</p>;
+        })}
+        {mine.length ? <details className="fold">
+          <summary>Grades and instructor feedback</summary>
+          <div className="stack pt-3">
+            {mine.map((item) => {
+              const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+              const latest = row?.attempts[row.attempts.length - 1];
+              return <div key={item.id} className="text-sm">
+                <p className="font-semibold">{item.title}</p>
+                <p className="text-muted">{row?.status ? row.status.replaceAll("_", " ") : "Not submitted"}{typeof latest?.grade === "number" ? " · " + latest.grade + "%" : ""}</p>
+                {latest?.feedback ? <p>{latest.feedback}</p> : null}
+              </div>;
+            })}
+          </div>
+        </details> : null}
+        {certificate ? <Link className="btn btn-primary self-start" href={`/student/certificates/${certificate.id}`}>View certificate</Link> : canCompleteCourse ? <button type="button" className="btn btn-primary self-start" onClick={async () => { const result = await demo.completeCourse(slug); if (result.ok) router.push(`/student/certificates/${result.certificateId}`); else setCompletionMessage(result.error); }}>Complete course</button> : null}
+        {completionMessage ? <p className="text-sm" role="status">{completionMessage}</p> : null}
+      </section> : null}
       <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 (${course.ratingCount} verified ratings)` : "No course ratings yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
       {next ? (
         <Link className="btn btn-primary" href={`/learn/${slug}/${next.lesson.id}`}>
@@ -150,10 +201,10 @@ export function CourseHome({ slug }: { slug: string }) {
           <h2>Course discussion</h2>
           <p className="hint mt-1">Questions and replies for people on this course.</p>
         </Link>
-        <Link className="card" href={`/learn/${slug}/cohort`}>
+        {course.formats.includes("cohort") ? <Link className="card" href={`/learn/${slug}/cohort`}>
           <h2>Cohort timetable</h2>
-          <p className="hint mt-1">Cohort courses are not open yet.</p>
-        </Link>
+          <p className="hint mt-1">{courseCohorts.length ? courseCohorts.map((item) => item.name).join(", ") : "View cohort options and schedules."}</p>
+        </Link> : null}
       </div>
       <section className="stack">
         <h2 className="text-2xl">Assignments and practical projects</h2>
@@ -251,7 +302,11 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : <p className="hint">Follow these steps and submit your evidence where requested by your instructor.</p>}
+              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : null}
+              {demo.assignments.filter((item) => item.courseSlug === slug && item.moduleId === found.module.id && item.kind === "lab").map((item) => (
+                <Link key={item.id} className="btn btn-primary self-start" href={`/learn/${slug}/assignment/${item.id}`}>Submit lab work: {item.title}</Link>
+              ))}
+              {!demo.assignments.some((item) => item.courseSlug === slug && item.moduleId === found.module.id && item.kind === "lab") ? <p className="hint">Follow the steps above. Your instructor has not attached a submission task to this lab yet.</p> : null}
             </section>
           ) : null}
           {lesson?.check ? (
@@ -344,7 +399,7 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
         <h1 className="text-3xl">{quiz.title}</h1>
         <p className="hint">Highest score {saved.best}% · {saved.remaining} {saved.remaining === 1 ? "attempt" : "attempts"} left in this round. The highest score counts.</p>
         <div className={saved.passed ? "notice" : "notice notice-bad"} role="status">
-          <p className="font-display text-2xl font-bold">{saved.passed ? "Pass" : "Fail"}</p>
+          <p className="font-display text-2xl font-bold">{saved.passed ? "Passed" : "Not yet passed"}</p>
           <p>
             {saved.correct} of {saved.total} correct · {saved.scorePercent}%. The pass mark is {quiz.passMark}%.
           </p>
@@ -576,8 +631,10 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
 
 export function DiscussionView({ slug }: { slug: string }) {
   const demo = useDemo();
-  const access = useAccess(slug);
+  const accessCheck = useAccess(slug);
   const course = demo.getCourse(slug);
+  const staff = demo.realRole === "admin" || demo.realRole === "course_manager" || (demo.realRole === "instructor" && course?.instructorId === demo.viewerId);
+  const access = staff ? { ok: true as const } : accessCheck;
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [reply, setReply] = useState<Record<string, string>>({});
@@ -596,7 +653,7 @@ export function DiscussionView({ slug }: { slug: string }) {
         <Link href={`/learn/${slug}`}>{course.title}</Link>
       </p>
       <h1 className="text-3xl">Course discussion</h1>
-      <p className="hint">Only people on this course. The general community is on WhatsApp, not here.</p>
+      <p className="hint">Course learners and assigned staff can participate.</p>
       <form
         className="card stack"
         onSubmit={(event) => {
@@ -607,7 +664,7 @@ export function DiscussionView({ slug }: { slug: string }) {
           setBody("");
         }}
       >
-        <h2>Ask a question</h2>
+        <h2>{staff ? "Start a discussion" : "Ask a question"}</h2>
         <label className="field">
           <span>Title</span>
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} />
@@ -617,7 +674,7 @@ export function DiscussionView({ slug }: { slug: string }) {
           <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={1000} />
         </label>
         <button className="btn btn-primary" type="submit">
-          Post
+          {staff ? "Start discussion" : "Post question"}
         </button>
       </form>
       {threads.map((post) => (
@@ -660,15 +717,18 @@ export function DiscussionView({ slug }: { slug: string }) {
 }
 
 export function CohortView({ slug }: { slug: string }) {
-  const course = useDemo().getCourse(slug);
+  const demo = useDemo();
+  const course = demo.getCourse(slug);
+  const cohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   return (
     <div className="wrap py-6 stack">
-      <CohortBanner />
       <h1 className="text-3xl">{course?.title ?? "Cohort"}</h1>
-      <p>Cohort courses are not open yet. Self-paced lessons, quizzes and assignments are available on this course.</p>
-      <Link className="btn btn-primary" href={course ? `/learn/${slug}` : "/catalogue"}>
-        Back to the course
-      </Link>
+      {cohorts.length ? <section className="card stack">
+        <h2 className="text-lg font-bold">Your cohort</h2>
+        {cohorts.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2"><span>{item.name}</span><span className="badge badge-muted">{item.status}</span></div>)}
+        <Link className="btn btn-primary self-start" href="/student/cohorts">View timetable</Link>
+      </section> : <p className="hint">No cohort enrolment is linked to this course yet.</p>}
+      <Link className="btn btn-secondary self-start" href={course ? `/learn/${slug}` : "/catalogue"}>Back to the course</Link>
     </div>
   );
 }

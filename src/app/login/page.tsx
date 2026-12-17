@@ -16,7 +16,7 @@ const googleErrors: Record<string, string> = {
   google_signin_failed: "Google sign-in failed. Please try again.",
 };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams;
-  return <LoginForm googleError={error ? googleErrors[error] ?? "Sign-in failed. Please try again." : ""} />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams;
+  return <LoginForm googleError={error ? googleErrors[error] ?? "Sign-in failed. Please try again." : ""} next={next ?? ""} />;
 }

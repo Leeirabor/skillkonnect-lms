@@ -5,6 +5,7 @@ import {
   applyAction,
   certificateListedAction,
   courseReviewAction,
+  completeCourseAction,
   assignmentAction,
   cancelAction,
   checkoutAction,
@@ -85,6 +86,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     enrolFree: (slug: string) => run(enrolAction(slug)),
     checkout: (input: { kind: "course" | "subscription"; slug?: string; planId?: "monthly" | "annual"; provider?: "flutterwave" }) => checkoutAction(input),
     toggleComplete: (lessonId: string) => run(toggleLessonAction(lessonId)),
+    completeCourse: (slug: string) => run(completeCourseAction(slug)),
     submitQuiz: (quizId: string, answers: Record<string, string>) => run(quizAction(quizId, answers)),
     submitCourseReview: (slug: string, courseRating: number, instructorRating: number, review: string) => run(courseReviewAction(slug, courseRating, instructorRating, review)),
     submitAssignment: (assignmentId: string, text: string, fileName?: string, bytes?: number[], link = "") =>
