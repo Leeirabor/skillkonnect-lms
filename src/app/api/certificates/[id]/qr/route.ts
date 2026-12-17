@@ -1,6 +1,6 @@
 import { renderQrPng } from "@/server/certificate-doc";
 import { certificateFile, userBySession } from "@/server/domain";
-import { apiFailure } from "@/server/api-response";
+import { apiError, apiFailure } from "@/server/api-response";
 import { cookies, headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +22,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
   const token = (await cookies()).get("sk_session")?.value ?? "";
   const user = token ? await userBySession(token) : null;
-  if (!file.listed && user?.id !== file.userId) return new Response("Not found", { status: 404 });
-  const png = await renderQrPng(`${await origin()}/verify/${file.id}`);
-  return new Response(new Uint8Array(png), {
-    headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
-  });
+  if (!file.listed && user?.id !== file.userId) {
+    return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
+  }
+  try {
+    const png = await renderQrPng(`${await origin()}/verify/${file.id}`);
+    return new Response(new Uint8Array(png), {
+      headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
+    });
+  } catch (error) {
+    return apiError(error, "The certificate QR code could not be generated.");
+  }
 }

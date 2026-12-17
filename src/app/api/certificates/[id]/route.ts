@@ -1,6 +1,6 @@
 import { renderCertificatePdf, renderCertificatePng } from "@/server/certificate-doc";
 import { certificateFile, userBySession } from "@/server/domain";
-import { apiFailure } from "@/server/api-response";
+import { apiError, apiFailure } from "@/server/api-response";
 import { cookies, headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
@@ -29,26 +29,30 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params;
   const file = await readable(id);
   if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
-  const format = new URL(request.url).searchParams.get("format") === "pdf" ? "pdf" : "png";
-  const artwork = {
-    id: file.id,
-    studentName: file.studentName,
-    courseTitle: file.courseTitle,
-    issuedOn: file.issuedOn,
-    skillsLine: file.skillsLine,
-    studyHours: file.studyHours,
-    moduleCount: file.moduleCount,
-    revoked: file.revoked,
-    verifyUrl: `${await origin()}/verify/${file.id}`,
-  };
-  const png = await renderCertificatePng(artwork);
-  if (format === "png") {
-    return new Response(new Uint8Array(png), {
-      headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${file.id}.png"`, "Cache-Control": "private, no-store" },
+  try {
+    const format = new URL(request.url).searchParams.get("format") === "pdf" ? "pdf" : "png";
+    const artwork = {
+      id: file.id,
+      studentName: file.studentName,
+      courseTitle: file.courseTitle,
+      issuedOn: file.issuedOn,
+      skillsLine: file.skillsLine,
+      studyHours: file.studyHours,
+      moduleCount: file.moduleCount,
+      revoked: file.revoked,
+      verifyUrl: `${await origin()}/verify/${file.id}`,
+    };
+    const png = await renderCertificatePng(artwork);
+    if (format === "png") {
+      return new Response(new Uint8Array(png), {
+        headers: { "Content-Type": "image/png", "Content-Disposition": `attachment; filename="${file.id}.png"`, "Cache-Control": "private, no-store" },
+      });
+    }
+    const pdf = await renderCertificatePdf(png);
+    return new Response(new Uint8Array(pdf), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${file.id}.pdf"`, "Cache-Control": "private, no-store" },
     });
+  } catch (error) {
+    return apiError(error, "The certificate could not be generated.");
   }
-  const pdf = await renderCertificatePdf(png);
-  return new Response(new Uint8Array(pdf), {
-    headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${file.id}.pdf"`, "Cache-Control": "private, no-store" },
-  });
 }
