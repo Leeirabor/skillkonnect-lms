@@ -605,8 +605,10 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
 
 export function DiscussionView({ slug }: { slug: string }) {
   const demo = useDemo();
-  const access = useAccess(slug);
+  const accessCheck = useAccess(slug);
   const course = demo.getCourse(slug);
+  const staff = demo.realRole === "admin" || demo.realRole === "course_manager" || (demo.realRole === "instructor" && course?.instructorId === demo.viewerId);
+  const access = staff ? { ok: true as const } : accessCheck;
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [reply, setReply] = useState<Record<string, string>>({});
@@ -625,7 +627,7 @@ export function DiscussionView({ slug }: { slug: string }) {
         <Link href={`/learn/${slug}`}>{course.title}</Link>
       </p>
       <h1 className="text-3xl">Course discussion</h1>
-      <p className="hint">Only people on this course. The general community is on WhatsApp, not here.</p>
+      <p className="hint">Course learners and assigned staff can participate.</p>
       <form
         className="card stack"
         onSubmit={(event) => {
@@ -636,7 +638,7 @@ export function DiscussionView({ slug }: { slug: string }) {
           setBody("");
         }}
       >
-        <h2>Ask a question</h2>
+        <h2>{staff ? "Start a discussion" : "Ask a question"}</h2>
         <label className="field">
           <span>Title</span>
           <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} />
@@ -646,7 +648,7 @@ export function DiscussionView({ slug }: { slug: string }) {
           <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={1000} />
         </label>
         <button className="btn btn-primary" type="submit">
-          Post
+          {staff ? "Start discussion" : "Post question"}
         </button>
       </form>
       {threads.map((post) => (
