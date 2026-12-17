@@ -19,7 +19,7 @@ const homes: Record<string, string> = {
   support_officer: "/support",
 };
 
-export function LoginForm({ googleError = "" }: { googleError?: string }) {
+export function LoginForm({ googleError = "", next = "" }: { googleError?: string; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,8 @@ export function LoginForm({ googleError = "" }: { googleError?: string }) {
               setError(result.error);
               return;
             }
-            router.push(homes[result.role] ?? "/student");
+            const destination = next.startsWith("/") && !next.startsWith("//") ? next : homes[result.role] ?? "/student";
+            router.push(destination);
             router.refresh();
           }}
         >
@@ -66,7 +67,7 @@ export function LoginForm({ googleError = "" }: { googleError?: string }) {
           <a className="btn btn-secondary text-center" href="/api/auth/google">Continue with Google</a>
           <p className="hint">You can use Google to sign in to an existing account or create a new account.</p>
           <Link href="/forgot-password">Forgot password</Link>
-          <Link href="/signup">Create an account</Link>
+          <Link href={next ? "/signup?next=" + encodeURIComponent(next) : "/signup"}>Create an account</Link>
         </form>
       </div>
     </div>
