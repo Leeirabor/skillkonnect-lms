@@ -97,6 +97,7 @@ export function Catalogue() {
                     </div>
                     <h2 className="text-base font-semibold leading-snug"><Link href={`/courses/${course.slug}`}>{course.title}</Link></h2>
                     <p className="text-xs text-muted">{course.enrolledCount} enrolled · {course.level}</p>
+                    <p className="text-xs text-muted">{course.ratingCount > 0 ? `★ ${course.rating.toFixed(1)} · ${course.ratingCount} ratings` : "Not yet rated"}</p>
                     <span className="mt-auto text-sm font-semibold text-link">Hover or focus for details ↗</span>
                   </div>
                   <div className="course-card-face course-card-back card flex flex-col gap-2">
@@ -104,7 +105,7 @@ export function Catalogue() {
                     <h2 className="text-base font-semibold leading-snug">{course.title}</h2>
                     <p className="text-sm">{course.summary}</p>
                     <p className="text-xs text-muted">{course.level} · {course.duration}</p>
-                    <p className="text-xs text-muted">Instructor: {course.instructorName || "SkillKonnect"}</p>
+                    <p className="text-xs text-muted">Instructor: {course.instructorName || "SkillKonnect"}{course.instructorRatingCount > 0 ? ` · ★ ${course.instructorRating.toFixed(1)} instructor rating` : ""}</p>
                     {course.owner === "leenkonnect" && course.subscriptionEligible ? <p className="text-xs text-muted">Included with a SkillKonnect subscription</p> : null}
                     <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>View course</Link>
                   </div>
