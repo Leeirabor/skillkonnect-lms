@@ -87,22 +87,34 @@ export function ManageHome() {
   const waitingCourses = demo.courses.filter((course) => course.status === "under_review").length;
   const waitingPeople = demo.applications.filter((item) => item.status === "under_review" || item.status === "submitted").length;
   return (
-    <Workspace title="Course desk" lede="Course managers approve instructors and courses. Publishing is not left to the instructor alone.">
+    <Workspace title="Course manager" lede="Review course quality, instructor applications and assigned cohorts.">
       <div className="stack">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <article className="card">
-            <h2>Courses under review</h2>
-            <p className="font-display text-3xl">{waitingCourses}</p>
-            <Link href="/manage/courses">Open the queue</Link>
+        <section className="grid gap-3 sm:grid-cols-2" aria-label="Review queues">
+          <article className="card stack">
+            <p className="text-sm text-muted">Courses awaiting review</p>
+            <p className="font-display text-3xl font-bold">{waitingCourses}</p>
+            <Link className="btn btn-primary w-fit" href="/manage/courses">Review courses</Link>
           </article>
-          <article className="card">
-            <h2>Instructor applications</h2>
-            <p className="font-display text-3xl">{waitingPeople}</p>
-            <Link href="/manage/instructors">Open the queue</Link>
+          <article className="card stack">
+            <p className="text-sm text-muted">Instructor applications</p>
+            <p className="font-display text-3xl font-bold">{waitingPeople}</p>
+            <Link className="btn btn-primary w-fit" href="/manage/instructors">Review applications</Link>
           </article>
-        </div>
-        <Metrics />
-        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage assigned programmes, staff schedules and learner submissions.</p></div><div className="flex flex-wrap gap-2"><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link><Link className="btn btn-secondary" href="/manage/submissions">Grade assignments and labs</Link><Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link></div></section>
+        </section>
+        <section className="card stack">
+          <h2 className="text-lg">Cohort operations</h2>
+          <p className="hint">Work only with cohorts assigned to your account.</p>
+          <div className="flex flex-wrap gap-2">
+            <Link className="btn btn-primary" href="/manage/cohorts">Open assigned cohorts</Link>
+            <Link className="btn btn-secondary" href="/manage/submissions">Grade submissions</Link>
+            <Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link>
+          </div>
+        </section>
+        <section className="flex flex-wrap gap-2">
+          <Link className="btn btn-secondary" href="/manage/enrolments">View enrolments</Link>
+          <Link className="btn btn-secondary" href="/notifications">Notifications</Link>
+          <Link className="btn btn-secondary" href="/profile">My profile</Link>
+        </section>
       </div>
     </Workspace>
   );
