@@ -16,9 +16,21 @@ const loadPublicCatalogue = unstable_cache(async () => {
   const courseRows = await asActor(service, () => sql<Record<string, unknown>>("select * from courses where status = 'published' order by title"));
   const slugs = courseRows.map((course) => String(course.slug));
   const enrolmentCountRows = slugs.length
-    ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs]))
+    ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status in ('active','completed') and course_slug = any($1::text[]) group by course_slug", [slugs]))
     : [];
-  return { courseRows, enrolmentCountRows };
+  const courseReviewRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; course_rating: number; review_count: number }>(
+    `select course_slug, round(avg(course_rating)::numeric, 1)::float as course_rating, count(*)::int as review_count
+     from course_reviews where course_slug = any($1::text[]) group by course_slug`,
+    [slugs],
+  )) : [];
+  const instructorIds = Array.from(new Set(courseRows.map((course) => String(course.instructor_id ?? "")).filter(Boolean)));
+  const instructorReviewRows = instructorIds.length ? await asActor(service, () => sql<{ instructor_id: string; rating: number; review_count: number }>(
+    `select c.instructor_id, round(avg(r.instructor_rating)::numeric, 1)::float as rating, count(*)::int as review_count
+     from course_reviews r join courses c on c.slug = r.course_slug
+     where c.instructor_id = any($1::text[]) group by c.instructor_id`,
+    [instructorIds],
+  )) : [];
+  return { courseRows, enrolmentCountRows, courseReviewRows, instructorReviewRows };
 }, ["skillkonnect-public-catalogue-v1"], { revalidate: 30 });
 
 
@@ -55,9 +67,13 @@ export async function loadSnapshot() {
   });
   const slugs = visibleCourses.map((course) => String(course.slug));
   const userId = user?.id ?? "";
+  const instructorIds = Array.from(new Set(visibleCourses.map((course) => String(course.instructor_id ?? "")).filter(Boolean)));
 
   const [
     enrolmentCountRows,
+    courseReviewRows,
+    instructorReviewRows,
+    myReviewRows,
     moduleRows,
     lessonRows,
     resourceRows,
@@ -84,7 +100,19 @@ export async function loadSnapshot() {
     progressRows,
     consents,
   ] = await Promise.all([
-    publicCatalogue ? publicCatalogue.enrolmentCountRows : slugs.length ? asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : Promise.resolve([] as { course_slug: string; count: number }[]),
+    publicCatalogue ? publicCatalogue.enrolmentCountRows : slugs.length ? asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status in ('active','completed') and course_slug = any($1::text[]) group by course_slug", [slugs])) : Promise.resolve([] as { course_slug: string; count: number }[]),
+    publicCatalogue ? publicCatalogue.courseReviewRows : slugs.length ? asActor(service, () => sql<{ course_slug: string; course_rating: number; review_count: number }>(
+      `select course_slug, round(avg(course_rating)::numeric, 1)::float as course_rating, count(*)::int as review_count from course_reviews where course_slug = any($1::text[]) group by course_slug`,
+      [slugs],
+    )) : Promise.resolve([] as { course_slug: string; course_rating: number; review_count: number }[]),
+    publicCatalogue ? publicCatalogue.instructorReviewRows : instructorIds.length ? asActor(service, () => sql<{ instructor_id: string; rating: number; review_count: number }>(
+      `select c.instructor_id, round(avg(r.instructor_rating)::numeric, 1)::float as rating, count(*)::int as review_count from course_reviews r join courses c on c.slug = r.course_slug where c.instructor_id = any($1::text[]) group by c.instructor_id`,
+      [instructorIds],
+    )) : Promise.resolve([] as { instructor_id: string; rating: number; review_count: number }[]),
+    role === "student" && userId ? asActor(service, () => sql<Record<string, unknown>>(
+      "select course_slug, course_rating, instructor_rating, review, created_at from course_reviews where user_id = $1",
+      [userId],
+    )) : Promise.resolve([] as Record<string, unknown>[]),
     slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from modules where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
     slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from lessons where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
     slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
@@ -183,6 +211,8 @@ export async function loadSnapshot() {
   ]);
 
   const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
+  const reviewByCourse = new Map(courseReviewRows.map((row) => [row.course_slug, { rating: Number(row.course_rating), count: Number(row.review_count) }]));
+  const reviewByInstructor = new Map(instructorReviewRows.map((row) => [String(row.instructor_id), { rating: Number(row.rating), count: Number(row.review_count) }]));
   const attemptWork = submissionRows.length
     ? await asActor(service, () => sql<Record<string, unknown>>(
         "select id, submission_id, body, file_name, link_url, days_late, penalty_percent, status, grade, feedback, submitted_at from attempts where submission_id = any($1::text[]) order by submitted_at",
