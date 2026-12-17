@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -212,6 +212,13 @@ export async function createCourseAction(input: { title: string; summary: string
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function createModuleAction(slug: string, title: string, week: number) {
+  try {
+    await createCourseModule((await viewer()).id, slug, title, week);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
 }
 
 export async function moduleTitleAction(slug: string, moduleId: string, title: string) {
