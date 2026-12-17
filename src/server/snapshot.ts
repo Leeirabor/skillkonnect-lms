@@ -140,12 +140,18 @@ export async function loadSnapshot() {
     userId ? asActor(service, () => sql<Record<string, unknown>>("select * from quiz_attempts where user_id = $1 order by created_at desc", [userId])) : Promise.resolve([] as Record<string, unknown>[]),
     userId ? asActor(service, () => sql<{ quiz_id: string; locked_until: string }>("select quiz_id, locked_until from quiz_locks where user_id = $1", [userId])) : Promise.resolve([] as { quiz_id: string; locked_until: string }[]),
     asActor(service, () => sql<Record<string, unknown>>(
-      staff
+      role === "admin"
         ? "select * from submissions"
-        : instructor
-          ? "select s.* from submissions s join assignments a on a.id = s.assignment_id where a.course_slug in (select slug from courses where instructor_id = $1)"
-          : "select * from submissions where user_id = $1",
-      staff ? [] : [userId || "none"],
+        : role === "course_manager"
+          ? `select distinct s.* from submissions s
+             join assignments a on a.id = s.assignment_id
+             join enrolments e on e.user_id = s.user_id and e.course_slug = a.course_slug
+             join cohorts ch on ch.id = e.cohort_id
+             where ch.manager_id = $1 and e.status in ('active','completed')`
+          : instructor
+            ? "select s.* from submissions s join assignments a on a.id = s.assignment_id where a.course_slug in (select slug from courses where instructor_id = $1)"
+            : "select * from submissions where user_id = $1",
+      role === "admin" ? [] : [userId || "none"],
     )),
     slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from posts where course_slug = any($1::text[]) order by created_at", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
     asActor(service, () => sql<Record<string, unknown>>(staff ? "select * from certificates" : "select * from certificates where user_id = $1", staff ? [] : [userId || "none"])),
@@ -414,7 +420,7 @@ export async function loadSnapshot() {
       correct: Number(attempt.correct),
       total: Number(attempt.total),
       scorePercent: Number(attempt.score_percent),
-      passed: Boolean(attempt.passed),
+      passed: Boolean(allowance.bestPassed),
       at: iso(attempt.created_at),
       best: allowance.best,
       remaining: allowance.locked ? 0 : allowance.remaining,
