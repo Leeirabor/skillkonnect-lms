@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { formatDate, formatWhen } from "@/lib/format";
-import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction } from "@/server/cohort-actions";
+import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction, updateCohortSessionAction } from "@/server/cohort-actions";
 
 type Cohort = {
   id:string; name:string; courseSlug:string; courseTitle:string; description:string; status:string;
@@ -18,6 +18,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
   const [busy,start]=useTransition();
   const [message,setMessage]=useState("");
   const [attendanceValues,setAttendanceValues]=useState<Record<string,string>>({});
+  const [sessionValues,setSessionValues]=useState<Record<string,{url:string;notes:string}>>({});
   const [instructors,setInstructors]=useState<Record<string,string>>({});
   const [managers,setManagers]=useState<Record<string,string>>({});
   const admin=["admin","course_manager"].includes(data.role);
@@ -25,6 +26,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
   async function join(id:string){start(async()=>{const r=await joinCohortAction(id);setMessage(r.ok?"You have joined the cohort.":r.error||"Could not join.");});}
   async function assign(id:string){start(async()=>{const r=await assignCohortStaffAction(id,instructors[id]||"",managers[id]||"");setMessage(r.ok?"Cohort staff saved.":r.error||"Could not assign staff.");});}
   async function mark(sessionId:string,studentId:string){const key=sessionId+":"+studentId;start(async()=>{const r=await markCohortAttendanceAction(sessionId,studentId,attendanceValues[key]||"present");setMessage(r.ok?"Attendance saved.":r.error||"Could not save attendance.");});}
+  async function saveSession(id:string,currentUrl:string,currentNotes:string){const v=sessionValues[id]||{url:currentUrl,notes:currentNotes};start(async()=>{const r=await updateCohortSessionAction(id,v.url,v.notes);setMessage(r.ok?"Session details saved.":r.error||"Could not save session.");});}
   return <div className="stack">
     {message?<p className="notice" role="status">{message}</p>:null}
     <div className="grid gap-3 sm:grid-cols-2">
@@ -56,7 +58,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
       </article>)}
     </section>
     <section className="stack"><h2 className="text-xl">Upcoming sessions</h2>
-      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
+      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3 stack"><p className="font-semibold text-sm">Session details</p><label className="field"><span>Secure meeting URL (HTTPS)</span><input type="url" placeholder="https://" value={sessionValues[s.id]?.url??s.meetingUrl} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:e.target.value,notes:v[s.id]?.notes??s.notes}}))}/></label><label className="field"><span>Session notes</span><textarea value={sessionValues[s.id]?.notes??s.notes} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:v[s.id]?.url??s.meetingUrl,notes:e.target.value}}))}/></label><button className="btn btn-secondary" disabled={busy} onClick={()=>saveSession(s.id,s.meetingUrl,s.notes)}>Save session details</button></div>:null}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
     </section>
   </div>;
 }
