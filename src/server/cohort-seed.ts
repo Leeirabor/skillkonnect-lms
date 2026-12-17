@@ -111,9 +111,10 @@ export async function seedCohortFoundation() {
       const sessionId=cohortId+"-s"+(i+1);
       await sql(
         `insert into cohort_sessions(id,cohort_id,title,starts_at,ends_at,location,session_type,notes)
-         values($1,$2,$3,(((c.starts_at at time zone c.timezone)::date+$4)+$5::time) at time zone c.timezone,
+         select $1,$2,$3,(((c.starts_at at time zone c.timezone)::date+$4)+$5::time) at time zone c.timezone,
           ((((c.starts_at at time zone c.timezone)::date+$4)+$5::time) at time zone c.timezone)+interval '90 minutes',
-          'Online','live','Meeting details will be shared by the assigned instructor.')
+          'Online','live','Meeting details will be shared by the assigned instructor.'
+         from cohorts c where c.id=$2
          on conflict(id) do nothing`,
         [sessionId,cohortId,"Live class "+(i+1),days[i],times[cohortId]![i]],
       );
