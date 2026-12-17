@@ -606,7 +606,7 @@ export function StudentRecord({ id }: { id: string }) {
 
 export function CohortList({ manage = false }: { manage?: boolean }) {
   return (
-    <Workspace title={manage ? "Cohorts" : "Cohorts"} lede="Cohort courses are not open yet.">
+    <Workspace title={manage ? "Cohorts" : "Cohorts"} lede="Cohort assignments and upcoming sessions are available in the cohort workspace.">
       <CohortBanner />
     </Workspace>
   );
