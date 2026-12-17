@@ -4,12 +4,17 @@ import { categories } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export function Catalogue() {
   const demo = useDemo();
   const courses = demo.courses;
   const [query, setQuery] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setQuery(params.get("q") ?? "");
+  }, []);
   const [category, setCategory] = useState("all");
   const [format, setFormat] = useState("all");
   const [price, setPrice] = useState("all");
@@ -34,11 +39,12 @@ export function Catalogue() {
   return (
     <div className="stack-lg">
       {demo.signedIn && demo.role === "student" ? <div className="flex justify-end"><Link className="btn btn-secondary" href="/student">My courses</Link></div> : null}
-      <form className="card grid gap-4" role="search" onSubmit={(event) => event.preventDefault()}>
-        <label className="field">
-          <span>Search</span>
-          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Course, topic or instructor" />
-        </label>
+      <section className={`catalogue-filter-wrap ${filtersOpen ? "filters-open" : ""}`}>
+        <button type="button" className="catalogue-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          <span>Filters</span><span className="text-sm text-muted">{category === "all" && format === "all" && price === "all" && !freeOnly ? "All courses" : "Filters applied"}</span><span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
+        </button>
+        <div className="catalogue-filter-panel" aria-hidden={!filtersOpen}>
+        <div className="card grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="field">
             <span>Category</span>
@@ -71,7 +77,8 @@ export function Catalogue() {
           <input type="checkbox" className="h-5 w-5" checked={freeOnly} onChange={(event) => setFreeOnly(event.target.checked)} />
           Show free courses only
         </label>
-      </form>
+        </div>
+      </section>
 
       <p>A subscription covers Leenkonnect’s own courses only. It never includes an instructor’s course.</p>
       <p className="font-semibold" role="status">
@@ -81,7 +88,7 @@ export function Catalogue() {
       {visible.length === 0 ? (
         <div className="card">
           <h2>No courses match</h2>
-          <p className="mt-2">Try another word, or clear the free-only filter. Draft and archived courses stay out of the catalogue.</p>
+          <p className="mt-2">Try another search or adjust the filters. Draft and archived courses stay out of the catalogue.</p>
         </div>
       ) : (
         <div className="grid-cards cols-5">
