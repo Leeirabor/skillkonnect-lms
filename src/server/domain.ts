@@ -146,7 +146,8 @@ export async function loginAccount(input: { email: string; password: string; ip:
   await purgeExpiredTeens();
   const rows = await asActor(service, () => sql<UserRow>("select * from users where email = $1", [email]));
   const user = rows[0];
-  if (!user || !(await verifyPassword(input.password, user.password_hash))) throw new AppError("That email and password do not match.");
+  if (!user) throw new AppError("No SkillKonnect account found for this email. Create an account to continue.");
+  if (!(await verifyPassword(input.password, user.password_hash))) throw new AppError("That email and password do not match.");
   await audit(user.name, "Logged in", user.email);
   return saveSession(user.id);
 }
@@ -608,7 +609,15 @@ export async function submitAssignmentWork(userId: string, assignmentId: string,
       [nid(), submissionId, body, file?.name ?? "", file?.data ?? null, link, late, penalty.percent],
     ),
   );
-  await notifyCourseInstructor(task.course_slug, { kind: "submission", title: "New assignment submission", message: `${user.name} submitted work for an assignment.`, href: "/instructor/submissions" });
+  await notifyCourseInstructor(task.course_slug, { kind: "submission", title: "New assignment submission", message: `${user.name} submitted work for an assignment or lab.`, href: "/instructor/submissions" });
+  const cohortManagers = await asActor(service, () => sql<{ manager_id: string }>(
+    `select distinct ch.manager_id from enrolments e join cohorts ch on ch.id = e.cohort_id
+     where e.user_id = $1 and e.course_slug = $2 and e.status in ('active','completed') and ch.manager_id is not null`,
+    [user.id, task.course_slug],
+  ));
+  for (const manager of cohortManagers) {
+    await notifyUser(manager.manager_id, { kind: "submission", title: "Cohort work submitted", message: `${user.name} submitted an assignment or lab for review.`, href: "/manage/submissions" });
+  }
   await notifyRoles(["admin"], { kind: "submission", title: "New assignment submission", message: `${user.name} submitted course work.`, href: "/admin" });
   return { daysLate: late, penalty: penalty.percent };
 }
@@ -616,15 +625,22 @@ export async function submitAssignmentWork(userId: string, assignmentId: string,
 export async function gradeAttempt(actorId: string, submissionId: string, decision: "graded" | "revision_requested", feedback: string, grade?: number) {
   const actor = await mustUser(actorId);
   const rows = await asActor(service, () =>
-    sql<{ user_id: string; course_slug: string; instructor_id: string | null }>(
-      `select s.user_id, a.course_slug, c.instructor_id from submissions s
-       join assignments a on a.id = s.assignment_id join courses c on c.slug = a.course_slug where s.id = $1`,
-      [submissionId],
+    sql<{ user_id: string; course_slug: string; instructor_id: string | null; assigned_cohort: boolean }>(
+      `select s.user_id, a.course_slug, c.instructor_id,
+         exists(
+           select 1 from enrolments e join cohorts ch on ch.id = e.cohort_id
+           where e.user_id = s.user_id and e.course_slug = a.course_slug
+             and e.status in ('active','completed') and ch.manager_id = $2
+         ) as assigned_cohort
+       from submissions s
+       join assignments a on a.id = s.assignment_id join courses c on c.slug = a.course_slug
+       where s.id = $1`,
+      [submissionId, actorId],
     ),
   );
   const row = rows[0];
   if (!row) throw new AppError("Submission not found.");
-  const allowed = actor.role === "admin" || actor.role === "course_manager" || (actor.role === "instructor" && row.instructor_id === actor.id);
+  const allowed = actor.role === "admin" || (actor.role === "course_manager" && row.assigned_cohort) || (actor.role === "instructor" && row.instructor_id === actor.id);
   if (!allowed) throw new AppError("You cannot mark this submission.");
   if (decision === "graded" && (grade == null || grade < 0 || grade > 100)) throw new AppError("Enter a mark from 0 to 100.");
   await asActor(service, () =>
@@ -638,7 +654,7 @@ export async function gradeAttempt(actorId: string, submissionId: string, decisi
   await asActor(service, () => sql("update submissions set status = $2 where id = $1", [submissionId, decision]));
   if (decision === "graded") await maybeCertify(row.user_id, row.course_slug);
   await audit(actor.name, decision === "graded" ? "Graded submission" : "Requested revision", submissionId);
-  await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your instructor has graded your submission." : "Your instructor has requested a revision to your submission.", href: "/student" });
+  await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your course team has graded your submission." : "Your course team has requested a revision to your submission.", href: "/student" });
 }
 
 async function canModerateCourseDiscussion(user: UserRow, slug: string) {
@@ -1136,17 +1152,22 @@ export async function changePassword(userId: string, current: string, next: stri
 export async function attemptFile(userId: string, attemptId: string) {
   const user = await mustUser(userId);
   const rows = await asActor(service, () =>
-    sql<{ file_name: string; file_data: Buffer | null; owner: string; instructor_id: string | null }>(
-      `select a.file_name, a.file_data, s.user_id as owner, c.instructor_id
+    sql<{ file_name: string; file_data: Buffer | null; owner: string; instructor_id: string | null; assigned_cohort: boolean }>(
+      `select a.file_name, a.file_data, s.user_id as owner, c.instructor_id,
+         exists(
+           select 1 from enrolments e join cohorts ch on ch.id = e.cohort_id
+           where e.user_id = s.user_id and e.course_slug = g.course_slug
+             and e.status in ('active','completed') and ch.manager_id = $2
+         ) as assigned_cohort
        from attempts a join submissions s on s.id = a.submission_id
        join assignments g on g.id = s.assignment_id join courses c on c.slug = g.course_slug
        where a.id = $1`,
-      [attemptId],
+      [attemptId, userId],
     ),
   );
   const row = rows[0];
   if (!row?.file_data) return null;
-  const allowed = row.owner === user.id || user.role === "admin" || user.role === "course_manager" || row.instructor_id === user.id;
+  const allowed = row.owner === user.id || user.role === "admin" || (user.role === "course_manager" && row.assigned_cohort) || row.instructor_id === user.id;
   if (!allowed) throw new AppError("You cannot open that file.");
   return { name: row.file_name || "submission", data: row.file_data };
 }

@@ -79,6 +79,18 @@ export async function seedCohortFoundation() {
     const task=capstones[i]!;
     await sql("insert into assignments(id,course_slug,title,objective,instructions,due_days) values($1,$2,$3,$4,$5::jsonb,14) on conflict(id) do nothing",
       [course.slug+"-capstone",course.slug,task[0],task[1],JSON.stringify(task[2])]);
+    if (course.slug === "cloud-devops-cohort") {
+      await sql(
+        `insert into assignments(id,course_slug,module_id,kind,title,objective,instructions,due_days)
+         values($1,$2,$3,'lab',$4,$5,$6::jsonb,30) on conflict(id) do nothing`,
+        ["cloud-devops-cohort-linux-lab",course.slug,moduleId,"Guided lab: Linux command-line and system checks","Demonstrate safe Linux file, process and disk inspection.",JSON.stringify(["Use a Linux lab environment provided for this course.","List files and inspect a directory structure.","Inspect running processes and available disk space.","Record the commands used and explain the results."])],
+      );
+      await sql(
+        `insert into assignments(id,course_slug,module_id,kind,title,objective,instructions,due_days)
+         values($1,$2,$3,'assignment',$4,$5,$6::jsonb,30) on conflict(id) do nothing`,
+        ["cloud-devops-cohort-network-assignment",course.slug,moduleId,"Assignment: cloud networking and DNS plan","Explain how an application reaches a service in a cloud environment.",JSON.stringify(["Draw a simple application-to-cloud-service network flow.","Identify DNS, IP addresses, ports and security boundaries.","Explain how a firewall rule affects connectivity.","Submit your diagram and a short explanation."])],
+      );
+    }
     await sql("insert into portfolio_projects(id,course_slug,title,brief,skills,evidence_guidance,position) values($1,$2,$3,$4,$5::jsonb,$6,1) on conflict(id) do nothing",
       [course.slug+"-project",course.slug,task[3],task[4],JSON.stringify(task[5]),"Submit a project summary, repository or demo link, and explain your decisions."]);
     const quizQuestion={id:"q1",prompt:itemPrompt(course.slug),kind:"multiple_choice",choices:[{id:"a",text:"The correct core concept"},{id:"b",text:"An unrelated option"}],correctId:"a",explanation:"Review the lesson and explain why this concept matters."};

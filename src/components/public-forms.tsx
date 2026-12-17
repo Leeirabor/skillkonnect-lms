@@ -38,6 +38,13 @@ export function LoginForm({ googleError = "", next = "" }: { googleError?: strin
             const result = await loginAction({ email: String(data.get("email") ?? ""), password: String(data.get("password") ?? "") });
             setBusy(false);
             if (!result.ok) {
+              if (result.error === "No SkillKonnect account found for this email. Create an account to continue.") {
+                const params = new URLSearchParams();
+                params.set("email", String(data.get("email") ?? ""));
+                if (next) params.set("next", next);
+                router.push("/signup?" + params.toString());
+                return;
+              }
               setError(result.error);
               return;
             }
@@ -84,7 +91,7 @@ function ageFromDob(value: string) {
   return age;
 }
 
-export function SignupForm({ next = "" }: { next?: string }) {
+export function SignupForm({ next = "", email = "" }: { next?: string; email?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -160,7 +167,7 @@ export function SignupForm({ next = "" }: { next?: string }) {
           </label>
           <label className="field">
             <span>Email</span>
-            <input name="email" type="email" autoComplete="email" required />
+            <input name="email" type="email" autoComplete="email" defaultValue={email} required />
           </label>
           <label className="field">
             <span>Date of birth</span>

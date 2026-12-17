@@ -102,7 +102,7 @@ export function ManageHome() {
           </article>
         </div>
         <Metrics />
-        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage five instructor-led programmes, staff assignments and schedules.</p></div><div className="flex flex-wrap gap-2"><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link><Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link></div></section>
+        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage assigned programmes, staff schedules and learner submissions.</p></div><div className="flex flex-wrap gap-2"><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link><Link className="btn btn-secondary" href="/manage/submissions">Grade assignments and labs</Link><Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link></div></section>
       </div>
     </Workspace>
   );
