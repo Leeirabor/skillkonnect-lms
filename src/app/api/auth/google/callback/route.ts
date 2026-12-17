@@ -1,7 +1,7 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { loginWithGoogle } from "@/server/domain";
+import { loginWithGoogle, userBySession } from "@/server/domain";
 
 export const runtime = "nodejs";
 
@@ -87,7 +87,15 @@ export async function GET(request: Request) {
       path: "/",
       maxAge: 60 * 60 * 24 * 30,
     });
-    return NextResponse.redirect(new URL("/", request.url));
+    const user = await userBySession(session);
+    const homes: Record<string, string> = {
+      student: "/student",
+      instructor: "/instructor",
+      course_manager: "/manage",
+      admin: "/admin",
+      support_officer: "/support",
+    };
+    return NextResponse.redirect(new URL(homes[user?.role ?? "student"] ?? "/", request.url));
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const safe = message.includes("No SkillKonnect account") ? "google_account_not_found"
