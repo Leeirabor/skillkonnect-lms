@@ -76,6 +76,7 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
           <Link className="btn btn-secondary self-start" href="/student">My courses and progress</Link>
         </section>
       </> : <><h1 className="text-3xl">Courses</h1><p className="lede">Search and explore published courses.</p></>}
+      <Link className="font-semibold text-link self-start" href="/career-paths">Explore courses by career path</Link>
       <section className={`catalogue-filter-wrap ${filtersOpen ? "filters-open" : ""}`}>
         <button type="button" className="catalogue-filter-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
           <span>Filters</span><span className="text-sm text-muted">{category === "all" && format === "all" && price === "all" && !freeOnly ? "All courses" : "Filters applied"}</span><span aria-hidden="true">{filtersOpen ? "−" : "+"}</span>
