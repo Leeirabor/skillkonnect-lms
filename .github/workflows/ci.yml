@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - feature/flutterwave-payscrow-homepage
+      - feat/cohorts-learning-experience
   pull_request:
     branches:
       - main
