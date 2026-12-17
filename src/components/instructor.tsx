@@ -222,6 +222,9 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
   const [quizId, setQuizId] = useState(courseQuizzes[0]?.id ?? "");
   const [prompt, setPrompt] = useState("");
   const [kind, setKind] = useState<"multiple_choice" | "true_false">("multiple_choice");
+  const [quizTitle, setQuizTitle] = useState("");
+  const [quizPassMark, setQuizPassMark] = useState("70");
+  const [quizLesson, setQuizLesson] = useState("");
   const [note, setNote] = useState("");
   const [workTitle, setWorkTitle] = useState("");
   const [workInstructions, setWorkInstructions] = useState("");
@@ -233,6 +236,33 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
     <Workspace title="Assessments and practical work" lede={course.title}>
       <div className="stack">
         <p>Pass mark is fixed at 70% for this prototype. The late rule is 10% per day, and nothing is accepted after 3 days.</p>
+        <section className="card stack">
+          <h2>Create a quiz</h2>
+          <p className="hint">Create a course-wide quiz or attach it to a specific lesson. Objective questions are automatically graded.</p>
+          <form className="stack" onSubmit={async (event) => {
+            event.preventDefault();
+            const result = await demo.createQuiz(slug, quizTitle.trim(), Number(quizPassMark), quizLesson || undefined);
+            if (result.ok) { setQuizId(result.id); setQuizTitle(""); setNote("Quiz created. Add its questions below."); }
+            else setNote(result.error);
+          }}>
+            <label className="field">
+              <span>Quiz title</span>
+              <input value={quizTitle} onChange={(event) => setQuizTitle(event.target.value)} minLength={3} required />
+            </label>
+            <label className="field">
+              <span>Attach to lesson (optional)</span>
+              <select value={quizLesson} onChange={(event) => setQuizLesson(event.target.value)}>
+                <option value="">Course-wide quiz</option>
+                {(demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{mod.title} — {lesson.title}</option>))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Pass mark (%)</span>
+              <input type="number" min={1} max={100} value={quizPassMark} onChange={(event) => setQuizPassMark(event.target.value)} required />
+            </label>
+            <button className="btn btn-primary" type="submit">Create quiz</button>
+          </form>
+        </section>
         <section className="stack">
           <h2 className="text-2xl">Quizzes</h2>
           {courseQuizzes.length === 0 ? <p>No quiz on this example course yet.</p> : null}
