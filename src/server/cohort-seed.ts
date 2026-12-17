@@ -96,13 +96,25 @@ export async function seedCohortFoundation() {
       `insert into cohorts(id,name,course_slug,description,status,starts_at,ends_at,enrolment_closes_at,capacity,timezone,schedule)
        values($1,$2,$3,$4,'active',((now() at time zone 'Africa/Lagos')::date+1)::timestamp at time zone 'Africa/Lagos',
         ((now() at time zone 'Africa/Lagos')::date+57)::timestamp at time zone 'Africa/Lagos',
-        ((now() at time zone 'Africa/Lagos')::date+1)::timestamp at time zone 'Africa/Lagos',25,'Africa/Lagos',$5::jsonb)
+        (((now() at time zone 'Africa/Lagos')::date+8)::timestamp-interval '1 second') at time zone 'Africa/Lagos',25,'Africa/Lagos',$5::jsonb)
        on conflict(id) do nothing`,
       [id,name,slug,description,JSON.stringify(scheduleJson)],
     );
   }
-  const offsets:Record<string,number[]>={"cohort-web-2026-12":[4,6,11,13],"cohort-python-2026-12":[3,5,10,12],"cohort-data-2026-12":[4,7,11,14],"cohort-cloud-2026-12":[3,6,10,13],"cohort-security-2026-12":[1,5,8,12]};
-  const times:Record<string,string[]>={"cohort-web-2026-12":["17:00","17:00","17:00","17:00"],"cohort-python-2026-12":["17:00","17:00","17:00","17:00"],"cohort-data-2026-12":["19:00","17:00","19:00","17:00"],"cohort-cloud-2026-12":["19:00","19:00","19:00","19:00"],"cohort-security-2026-12":["10:00","19:00","10:00","19:00"]};
+  const offsets:Record<string,number[]>={
+    "cohort-web-2026-12":[4,6,11,13,18,20,25,27,32,34,39,41,46,48,53,55],
+    "cohort-python-2026-12":[3,5,10,12,17,19,24,26,31,33,38,40,45,47,52,54],
+    "cohort-data-2026-12":[4,7,11,14,18,21,25,28,32,35,39,42,46,49,53,56],
+    "cohort-cloud-2026-12":[3,6,10,13,17,20,24,27,31,34,38,41,45,48,52,55],
+    "cohort-security-2026-12":[1,5,8,12,15,19,22,26,29,33,36,40,43,47,50,54]
+  };
+  const times:Record<string,string[]>={
+    "cohort-web-2026-12":Array(16).fill("17:00"),
+    "cohort-python-2026-12":Array(16).fill("17:00"),
+    "cohort-data-2026-12":["19:00","17:00","19:00","17:00","19:00","17:00","19:00","17:00","19:00","17:00","19:00","17:00","19:00","17:00","19:00","17:00"],
+    "cohort-cloud-2026-12":Array(16).fill("19:00"),
+    "cohort-security-2026-12":["10:00","19:00","10:00","19:00","10:00","19:00","10:00","19:00","10:00","19:00","10:00","19:00","10:00","19:00","10:00","19:00"]
+  };
   for(const [cohortId,days] of Object.entries(offsets)){
     for(let i=0;i<days.length;i++){
       const sessionId=cohortId+"-s"+(i+1);
