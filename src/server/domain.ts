@@ -3,7 +3,7 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { createFlutterwaveSubaccount, initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
 import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBranches, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
@@ -36,6 +36,8 @@ type UserRow = {
   payout_account_name: string;
   payout_account_verified_at: string | null;
   payout_branch_code: string;
+  payout_mobile: string;
+  flutterwave_subaccount_id: string | null;
   date_of_birth: string | Date | null;
   portfolio_public: boolean;
   terms_version: string;
@@ -253,29 +255,58 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   const settings = await readSettings();
   let net = 0;
   let description = "";
+  let instructorId = "";
+  let subaccountId = "";
   if (input.kind === "course") {
     const course = await mustCourse(input.slug ?? "");
-    if (course.status !== "published" || course.price_naira <= 0) throw new AppError("That course does not need a payment.");
-    net = course.price_naira;
-    description = course.title;
+    if (course.status !== "published" || Number(course.price_naira) <= 0) throw new AppError("That course does not need a payment.");
+    net = Number(course.price_naira);
+    description = String(course.title);
+    instructorId = String(course.instructor_id ?? "");
   } else {
     net = input.planId === "annual" ? settings.annual : settings.monthly;
     description = input.planId === "annual" ? "SkillKonnect annual subscription" : "SkillKonnect monthly subscription";
   }
+
   const priced = vatOf(net, settings.vatRate, settings.vatEnabled);
-  const reference = `PSK-${nid()}`;
-  const shares = splitAmount(priced.net, input.kind);
-  const platformShare = priced.total - shares.instructor;
   const mode = paymentsMode();
+  // A marketplace split must never be silently replaced with a payment to the
+  // platform account. Flutterwave must approve the marketplace arrangement first.
+  if (mode === "flutterwave" && input.kind === "course" && instructorId) {
+    if (process.env.FLW_MARKETPLACE_APPROVED?.trim().toLowerCase() !== "true") {
+      throw new AppError("Direct instructor settlement is awaiting Flutterwave marketplace approval. No payment has been taken.");
+    }
+    const instructors = await asActor(service, () => sql<{
+      id: string; role: string; name: string; email: string; payout_bank_code: string;
+      payout_account_number: string; payout_account_verified_at: string | null;
+      payout_mobile: string; flutterwave_subaccount_id: string | null;
+    }>(
+      "select id, role, name, email, payout_bank_code, payout_account_number, payout_account_verified_at, payout_mobile, flutterwave_subaccount_id from users where id = $1",
+      [instructorId],
+    ));
+    const instructor = instructors[0];
+    if (!instructor || instructor.role !== "instructor" || !instructor.payout_bank_code ||
+        !/^\d{10}$/.test(instructor.payout_account_number) || !instructor.payout_account_verified_at ||
+        instructor.payout_mobile.replace(/\D/g, "").length < 10 || !instructor.flutterwave_subaccount_id) {
+      throw new AppError("This instructor has not completed direct-settlement setup. Please try again after their payout account is verified.");
+    }
+    subaccountId = instructor.flutterwave_subaccount_id;
+  }
+
+  // Only external-instructor course purchases are split. Leenkonnect-owned
+  // courses and subscriptions remain entirely with the platform.
+  const instructorShare = instructorId ? Math.round(priced.net * 0.7) : 0;
+  const platformShare = priced.total - instructorShare;
   // Never allow a missing production credential to fall back to free simulated enrolment.
   if (mode === "simulated" && process.env.NODE_ENV === "production") {
     throw new AppError("Flutterwave is not configured. Please try again later.");
   }
+  const reference = `PSK-${nid()}`;
   await asActor(service, () =>
     sql(
-      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode)
-       values ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10,$11,$12,$13)`,
-      [nid(), user.id, reference, description, priced.total, priced.net, priced.vat, input.kind, input.slug ?? null, input.planId ?? null, shares.instructor, platformShare, mode],
+      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, plan_id, instructor_share, platform_share, mode, split_subaccount_id)
+       values ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10,$11,$12,$13,$14)`,
+      [nid(), user.id, reference, description, priced.total, priced.net, priced.vat, input.kind, input.slug ?? null, input.planId ?? null, instructorShare, platformShare, mode, subaccountId || null],
     ),
   );
   if (mode === "simulated") {
@@ -285,7 +316,14 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
   let url = "";
   try {
     if (mode === "flutterwave") {
-      url = await initializeFlutterwave({ email: user.email, name: user.name, amountNaira: priced.total, reference, callbackUrl: input.origin + "/checkout/success?reference=" + reference });
+      url = await initializeFlutterwave({
+        email: user.email,
+        name: user.name,
+        amountNaira: priced.total,
+        reference,
+        callbackUrl: input.origin + "/checkout/success?reference=" + reference,
+        ...(subaccountId ? { subaccountId, platformShareNaira: platformShare } : {}),
+      });
     }
   } catch (error) { throw new AppError(error instanceof Error ? error.message : "Payment could not start."); }
   return { mode, reference, url };
@@ -317,6 +355,7 @@ export async function fulfilPayment(reference: string) {
          select $2, p.id, c.instructor_id, p.course_slug, p.instructor_share
          from claimed p join courses c on c.slug = p.course_slug
          where p.kind = 'course' and p.mode = 'flutterwave' and c.instructor_id is not null and p.instructor_share > 0
+           and p.split_subaccount_id is null
          on conflict (payment_id) do nothing
          returning id
        ),
@@ -991,18 +1030,29 @@ export async function cancelRenewal(userId: string) {
   await asActor(service, () => sql("update subscriptions set status = 'cancels_at_period_end' where user_id = $1 and status = 'active'", [userId]));
 }
 
-export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string }) {
+export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string; payoutMobile: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
   const bankCode = input.payoutBankCode.trim();
   const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
+  const mobile = input.payoutMobile.trim().replace(/[^0-9+]/g, "");
   let branchCode = input.payoutBranchCode.trim();
   let accountName = "";
   let verifiedAt: string | null = null;
+  const currentRows = await asActor(service, () => sql<{
+    role: string; payout_bank_code: string; payout_account_number: string; payout_mobile: string;
+    flutterwave_subaccount_id: string | null;
+  }>(
+    "select role, payout_bank_code, payout_account_number, payout_mobile, flutterwave_subaccount_id from users where id = $1",
+    [userId],
+  ));
+  const current = currentRows[0];
+  if (!current) throw new AppError("Account not found.");
+  let subaccountId = current.flutterwave_subaccount_id ?? "";
   if (bankCode || accountNumber) {
     if (!/^\d{3,8}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) throw new AppError("Enter a valid Flutterwave bank code and 10-digit Nigerian account number.");
-    const rows = await asActor(service, () => sql<{ role: string }>("select role from users where id = $1", [userId]));
-    if (rows[0]?.role !== "instructor" && rows[0]?.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
+    if (current.role !== "instructor" && current.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
+    if (current.role === "instructor" && !/^\+?\d{10,15}$/.test(mobile)) throw new AppError("Enter a valid mobile number for direct instructor settlements.");
     const selectedBank = (await listFlutterwaveBanks()).find((bank) => bank.code === bankCode);
     if (!selectedBank) throw new AppError("Select a bank supported by Flutterwave.");
     if (selectedBank.hasBranches) {
@@ -1014,11 +1064,31 @@ export async function updateProfile(userId: string, input: { name: string; locat
     }
     accountName = await resolveFlutterwaveAccount(bankCode, accountNumber);
     verifiedAt = new Date().toISOString();
+    const bankDetailsChanged = current.payout_bank_code !== bankCode || current.payout_account_number !== accountNumber || current.payout_mobile !== mobile;
+    if (current.role === "instructor" && process.env.FLW_MARKETPLACE_APPROVED?.trim().toLowerCase() === "true" && (!subaccountId || bankDetailsChanged)) {
+      subaccountId = await createFlutterwaveSubaccount({
+        bankCode,
+        accountNumber,
+        businessName: name,
+        email: (await mustUser(userId)).email,
+        mobile,
+      });
+    } else if (bankDetailsChanged) {
+      // Do not route future payments to an old account after bank details change.
+      // The previous Flutterwave subaccount is left untouched for any in-flight settlement.
+      subaccountId = "";
+    }
   } else {
     branchCode = "";
+    accountName = "";
+    verifiedAt = null;
+    subaccountId = "";
   }
-  await asActor(service, () => sql("update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9, payout_branch_code = $10 where id = $1", [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode]));
-  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt), payoutBranchCode: branchCode };
+  await asActor(service, () => sql(
+    "update users set name = $2, location = $3, bio = $4, portfolio_public = $5, payout_bank_code = $6, payout_account_number = $7, payout_account_name = $8, payout_account_verified_at = $9, payout_branch_code = $10, payout_mobile = $11, flutterwave_subaccount_id = $12 where id = $1",
+    [userId, name, input.location.trim(), input.bio.trim(), input.portfolioPublic, bankCode, accountNumber, accountName, verifiedAt, branchCode, mobile, subaccountId || null],
+  ));
+  return { payoutAccountName: accountName, payoutAccountVerified: Boolean(verifiedAt), payoutBranchCode: branchCode, payoutMobile: mobile, payoutSubaccountReady: Boolean(subaccountId) };
 }
 
 export async function changePassword(userId: string, current: string, next: string) {
