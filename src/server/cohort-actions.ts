@@ -284,8 +284,12 @@ export async function loadCommunityHub(){
   const posts=joined.length?await asActor(service,()=>sql<Record<string, unknown>>(
     `select p.*,u.name as author_name from community_posts p join users u on u.id=p.user_id
      where p.group_id=any($1::text[]) order by p.created_at desc limit 50`,[joined])):[];
+  const replies=posts.length?await asActor(service,()=>sql<Record<string, unknown>>(
+    `select r.*,u.name as author_name from community_replies r join users u on u.id=r.user_id
+     where r.post_id=any($1::text[]) order by r.created_at`,[posts.map(p=>String(p.id))])):[];
   return {groups:groups.map(g=>({id:String(g.id),name:String(g.name),description:String(g.description||""),joined:Boolean(g.joined)})),
-    posts:posts.map(p=>({id:String(p.id),groupId:String(p.group_id),author:String(p.author_name),title:String(p.title),body:String(p.body),createdAt:new Date(String(p.created_at)).toISOString()}))};
+    posts:posts.map(p=>({id:String(p.id),groupId:String(p.group_id),author:String(p.author_name),title:String(p.title),body:String(p.body),createdAt:new Date(String(p.created_at)).toISOString(),
+      replies:replies.filter(r=>String(r.post_id)===String(p.id)).map(r=>({id:String(r.id),author:String(r.author_name),body:String(r.body),createdAt:new Date(String(r.created_at)).toISOString()}))}))};
 }
 
 export async function joinCommunityGroupAction(groupId:string){
@@ -377,4 +381,18 @@ export async function reviewPortfolioProjectAction(submissionId:string,status:st
     await audit(user.name,"Reviewed portfolio project",rows[0].project_title);
     return {ok:true as const};
   }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not review submission."};}
+}
+
+
+export async function createCommunityReplyAction(postId:string,body:string){
+  try{
+    const user=await viewer();if(user.role!=="student")throw new AppError("Only learners can reply in the community.");
+    if(body.trim().length<3)throw new AppError("Write a reply of at least three characters.");
+    const rows=await asActor(service,()=>sql<{group_id:string}>("select group_id from community_posts where id=$1",[postId]));
+    if(!rows.length)throw new AppError("Discussion not found.");
+    const member=await asActor(service,()=>sql("select group_id from community_group_members where group_id=$1 and user_id=$2",[rows[0].group_id,user.id]));
+    if(!member.length)throw new AppError("Join the group before replying.");
+    await asActor(service,()=>sql("insert into community_replies(id,post_id,user_id,body) values($1,$2,$3,$4)",[nid(),postId,user.id,body.trim().slice(0,2000)]));
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not post reply."};}
 }
