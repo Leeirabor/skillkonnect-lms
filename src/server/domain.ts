@@ -520,6 +520,7 @@ export async function toggleLesson(userId: string, lessonId: string) {
   else {
     await assertPreviousLessonComplete(user, lessonId, lesson.course_slug);
     await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+    await asActor(service, () => sql("insert into learning_activity(id,user_id,activity_type,reference_id) values($1,$2,'lesson_completed',$3)", [nid(),userId,lessonId]));
   }
   await maybeCertify(userId, lesson.course_slug);
 }
