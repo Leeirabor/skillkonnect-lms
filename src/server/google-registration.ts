@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { asActor, sql } from "@/lib/db";
 import { TERMS_VERSION } from "@/lib/copy";
-import { audit, hashPassword, nid, rateLimit, slugify, validEmail } from "@/server/auth";
+import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail } from "@/server/auth";
 import { ageYears } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
 import { AppError, issueToken, purgeExpiredTeens, saveSession } from "@/server/domain";
@@ -11,8 +11,7 @@ import { notifyRoles } from "@/server/notifications";
 const service = { id: "", role: "service" };
 
 export async function registerGoogleAccount(input: {
-  email: string;
-  googleSubject: string;
+  signupToken: string;
   name: string;
   dateOfBirth: string;
   consent: boolean;
@@ -21,9 +20,8 @@ export async function registerGoogleAccount(input: {
   userAgent: string;
   guardian?: { name: string; email: string; phone: string; relationship: string; consent: boolean };
 }) {
-  const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
-  if (!validEmail(email) || !input.googleSubject) throw new AppError("Google did not provide a valid verified account.");
+  if (!input.signupToken) throw new AppError("Your Google sign-up session expired. Start again.");
   if (!input.consent) throw new AppError("Please accept the Terms and the Privacy notice.");
   if (name.length < 2) throw new AppError("Enter your name.");
   const age = ageYears(input.dateOfBirth, new Date());
@@ -42,15 +40,22 @@ export async function registerGoogleAccount(input: {
   if (!(await rateLimit(`google-signup:${input.ip}`, 8))) throw new AppError("Too many attempts. Wait a few minutes and try again.");
   await ensureSeed();
   await purgeExpiredTeens();
-  const existing = await asActor(service, () => sql<{ id: string }>("select id from users where email = $1 or google_sub = $2", [email, input.googleSubject]));
+  const pendingRows = await asActor(service, () => sql<{ id: string; email: string; google_sub: string }>("select id, email, google_sub from google_signup_tokens where token_hash = $1 and consumed_at is null and expires_at > now()", [sha256(input.signupToken)]));
+  const pending = pendingRows[0];
+  if (!pending) throw new AppError("Your Google sign-up session expired. Start again.");
+  const email = pending.email.trim().toLowerCase();
+  const googleSubject = pending.google_sub;
+  if (!validEmail(email) || !googleSubject) throw new AppError("Google did not provide a valid verified account.");
+  const existing = await asActor(service, () => sql<{ id: string }>("select id from users where email = $1 or google_sub = $2", [email, googleSubject]));
   if (existing.length) throw new AppError("A SkillKonnect account already uses this Google email. Log in with Google instead.");
   const id = nid();
   const passwordHash = await hashPassword(randomBytes(48).toString("base64url"));
   await asActor(service, () => sql(
     `insert into users (id, email, password_hash, name, role, status, email_verified_at, google_sub, public_slug, date_of_birth, terms_version, terms_accepted_at)
      values ($1,$2,$3,$4,\'student\',\'active\',now(),$5,$6,$7,$8,now())`,
-    [id, email, passwordHash, name, input.googleSubject, slugify(name), input.dateOfBirth, TERMS_VERSION],
+    [id, email, passwordHash, name, googleSubject, slugify(name), input.dateOfBirth, TERMS_VERSION],
   ));
+  await asActor(service, () => sql("update google_signup_tokens set consumed_at = now() where id = $1 and consumed_at is null", [pending.id]));
   if (minor && guardian) {
     await asActor(service, () => sql(
       `insert into guardian_consents (id, user_id, guardian_name, guardian_email, guardian_phone, relationship, consent_ip, consent_user_agent)
