@@ -5,7 +5,7 @@ import { StatusBadge, Workspace } from "@/components/shell";
 import { CreateCourseForm } from "@/components/compose";
 import { SPLIT } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
-import { formatWhen, naira } from "@/lib/format";
+import { formatDate, formatWhen, naira } from "@/lib/format";
 import { progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useState } from "react";
