@@ -130,12 +130,9 @@ export function Dashboard() {
         <section className="grid gap-4 lg:grid-cols-2">
           <article className="card stack">
             <h2>Cohorts</h2>
-            <p>Join an instructor-led programme, follow live sessions and work with a cohort.</p><Link className="btn btn-secondary" href="/student/cohorts">Explore tech cohorts</Link>
+            <p>View your cohort, timetable and live sessions.</p><Link className="btn btn-secondary" href="/student/cohorts">View cohorts</Link>
           </article>
-          <article className="card stack">
-            <h2>Lab guides</h2>
-            <p className="hint">Lab guides are plain text files, so they stay small to download.</p>
-          </article>
+          
         </section>
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div>
