@@ -8,7 +8,7 @@ import { useDemo } from "@/lib/demo-store";
 import { formatDate, formatWhen, naira } from "@/lib/format";
 import { progressPercent } from "@/lib/learning";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function progressFor(studentId: string, slug: string, completedByUser: Record<string, string[]>, curricula: Parameters<typeof progressPercent>[2]) {
   return progressPercent(slug, completedByUser[studentId] ?? [], curricula);
@@ -627,9 +627,11 @@ export function Earnings() {
   const gross = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amountNaira, 0);
   const instructorShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.instructorShare, 0);
   const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => { setNow(Date.now()); }, []);
   const nextEligibility = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn).map((item) => item.eligibleOn).sort()[0];
-  const eligibleBalance = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn && new Date(item.eligibleOn).getTime() <= Date.now()).reduce((sum, item) => sum + item.amountNaira, 0);
-  const payoutLabel = eligibleBalance >= 5000 ? "Eligible for admin processing" : nextEligibility && new Date(nextEligibility).getTime() <= Date.now() ? "Waiting for the ₦5,000 minimum" : nextEligibility ? formatWhen(nextEligibility) : "Not scheduled yet";
+  const eligibleBalance = now == null ? 0 : demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn && new Date(item.eligibleOn).getTime() <= now).reduce((sum, item) => sum + item.amountNaira, 0);
+  const payoutLabel = eligibleBalance >= 5000 ? "Eligible for admin processing" : now != null && nextEligibility && new Date(nextEligibility).getTime() <= now ? "Waiting for the ₦5,000 minimum" : nextEligibility ? formatWhen(nextEligibility) : "Not scheduled yet";
   const instructorCourses = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   const instructorRating = instructorCourses[0]?.instructorRating ?? 0;
   const instructorRatingCount = instructorCourses[0]?.instructorRatingCount ?? 0;
