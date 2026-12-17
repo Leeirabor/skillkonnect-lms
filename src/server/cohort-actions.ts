@@ -181,3 +181,112 @@ export async function submitCareerAssessmentAction(targetRole: string, answers: 
     return {ok:true as const,score,recommendations};
   } catch(error) {return {ok:false as const,error:error instanceof Error?error.message:"Could not save assessment."};}
 }
+
+
+export async function loadLearnerGrowth() {
+  const user=await viewer();
+  const [pathRows, projectRows, assessmentRows, mentorRows, activityRows] = await Promise.all([
+    asActor(service,()=>sql<Record<string,any>>(
+      `select p.id,p.slug,p.title,p.description,p.career_goal,p.skill_level,p.estimated_weeks,
+       co.slug as course_slug,co.title as course_title,lpc.position
+       from learning_paths p join learning_path_courses lpc on lpc.path_id=p.id
+       join courses co on co.slug=lpc.course_slug where p.published=true order by p.title,lpc.position`)),
+    asActor(service,()=>sql<Record<string,any>>(
+      `select p.*,c.title as course_title,ps.status as submission_status,ps.feedback,ps.repository_url,ps.demo_url
+       from portfolio_projects p join courses c on c.slug=p.course_slug
+       left join project_submissions ps on ps.project_id=p.id and ps.student_id=$1
+       where exists(select 1 from enrolments e where e.user_id=$1 and e.course_slug=p.course_slug and e.status in ('active','completed'))
+       order by c.title,p.position`,[user.id])),
+    asActor(service,()=>sql<Record<string,any>>("select target_role,readiness_score,recommendations,created_at from career_assessments where user_id=$1 order by created_at desc limit 5",[user.id])),
+    asActor(service,()=>sql<Record<string,any>>("select goal,availability,status,created_at from mentorship_requests where student_id=$1 order by created_at desc limit 5",[user.id])),
+    asActor(service,()=>sql<{day:string}>(
+      `select distinct date(occurred_at)::text as day from learning_activity
+       where user_id=$1 and occurred_at >= now()-interval '60 days' order by day desc`,[user.id])),
+  ]);
+  const paths = new Map<string,any>();
+  for(const row of pathRows){const item=paths.get(String(row.id))??{id:String(row.id),slug:String(row.slug),title:String(row.title),description:String(row.description),careerGoal:String(row.career_goal),skillLevel:String(row.skill_level),estimatedWeeks:Number(row.estimated_weeks),courses:[]};item.courses.push({slug:String(row.course_slug),title:String(row.course_title)});paths.set(item.id,item);}
+  const activeDays=new Set(activityRows.map(r=>r.day));
+  let streak=0;const cursor=new Date();cursor.setHours(0,0,0,0);
+  while(activeDays.has(cursor.toISOString().slice(0,10))){streak++;cursor.setDate(cursor.getDate()-1);}
+  return {
+    paths:[...paths.values()],
+    projects:projectRows.map(r=>({id:String(r.id),courseSlug:String(r.course_slug),courseTitle:String(r.course_title),title:String(r.title),brief:String(r.brief),skills:Array.isArray(r.skills)?r.skills:JSON.parse(String(r.skills||"[]")),evidenceGuidance:String(r.evidence_guidance),status:String(r.submission_status||"not_submitted"),feedback:String(r.feedback||""),repositoryUrl:String(r.repository_url||""),demoUrl:String(r.demo_url||"")})),
+    assessments:assessmentRows.map(r=>({targetRole:String(r.target_role),score:Number(r.readiness_score),recommendations:Array.isArray(r.recommendations)?r.recommendations:JSON.parse(String(r.recommendations||"[]")),createdAt:new Date(r.created_at).toISOString()})),
+    mentorship:mentorRows.map(r=>({goal:String(r.goal),availability:String(r.availability),status:String(r.status),createdAt:new Date(r.created_at).toISOString()})),
+    streak,activeDays:activeDays.size,
+  };
+}
+
+export async function submitPortfolioProjectAction(projectId:string,summary:string,repositoryUrl:string,demoUrl:string){
+  try{
+    const user=await viewer();if(user.role!=="student")throw new AppError("Portfolio submissions are for students.");
+    if(summary.trim().length<30)throw new AppError("Add at least 30 characters explaining your project.");
+    for(const url of [repositoryUrl,demoUrl].filter(Boolean)){if(!/^https:\/\//i.test(url))throw new AppError("Portfolio links must use HTTPS.");}
+    const project=await asActor(service,()=>sql<{course_slug:string;title:string}>("select course_slug,title from portfolio_projects where id=$1",[projectId]));
+    if(!project[0])throw new AppError("Project not found.");
+    const enrol=await asActor(service,()=>sql("select id from enrolments where user_id=$1 and course_slug=$2 and status in ('active','completed')",[user.id,project[0].course_slug]));
+    if(!enrol.length)throw new AppError("Enrol in the course before submitting its portfolio project.");
+    await asActor(service,()=>sql(
+      `insert into project_submissions(id,project_id,student_id,summary,repository_url,demo_url,status)
+       values($1,$2,$3,$4,$5,$6,'submitted')
+       on conflict(project_id,student_id) do update set summary=excluded.summary,repository_url=excluded.repository_url,demo_url=excluded.demo_url,status='submitted',submitted_at=now(),feedback=''`,
+      [nid(),projectId,user.id,summary.trim().slice(0,5000),repositoryUrl.trim().slice(0,500),demoUrl.trim().slice(0,500)]));
+    await asActor(service,()=>sql("insert into learning_activity(id,user_id,activity_type,reference_id) values($1,$2,'portfolio_project',$3)",[nid(),user.id,projectId]));
+    await notifyRoles(["admin","course_manager"],{kind:"submission",title:"Portfolio project submitted",message:`${user.name} submitted ${project[0].title}.`,href:"/admin/cohorts"});
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not submit project."};}
+}
+
+export async function loadCommunityHub(){
+  const user=await viewer();
+  const groups=await asActor(service,()=>sql<Record<string,any>>(
+    `select g.*,exists(select 1 from community_group_members m where m.group_id=g.id and m.user_id=$1) as joined
+     from community_groups g where g.visibility='all_students'
+       or (g.course_slug is not null and exists(select 1 from enrolments e where e.user_id=$1 and e.course_slug=g.course_slug and e.status in ('active','completed')))
+       or g.visibility='cohort' and exists(select 1 from enrolments e where e.user_id=$1 and e.cohort_id is not null and e.status in ('active','completed'))
+     order by g.name`,[user.id]));
+  const joined=groups.filter(g=>g.joined).map(g=>String(g.id));
+  const posts=joined.length?await asActor(service,()=>sql<Record<string,any>>(
+    `select p.*,u.name as author_name from community_posts p join users u on u.id=p.user_id
+     where p.group_id=any($1::text[]) order by p.created_at desc limit 50`,[joined])):[];
+  return {groups:groups.map(g=>({id:String(g.id),name:String(g.name),description:String(g.description||""),joined:Boolean(g.joined)})),
+    posts:posts.map(p=>({id:String(p.id),groupId:String(p.group_id),author:String(p.author_name),title:String(p.title),body:String(p.body),createdAt:new Date(p.created_at).toISOString()}))};
+}
+
+export async function joinCommunityGroupAction(groupId:string){
+  try{
+    const user=await viewer();if(user.role!=="student")throw new AppError("Only learners can join learner communities.");
+    if(!user.email_verified_at)throw new AppError("Confirm your email before joining a community.");
+    const group=await asActor(service,()=>sql<{visibility:string;course_slug:string|null}>("select visibility,course_slug from community_groups where id=$1",[groupId]));
+    if(!group[0])throw new AppError("Community group not found.");
+    if(group[0].visibility==="enrolled"&&group[0].course_slug){
+      const e=await asActor(service,()=>sql("select id from enrolments where user_id=$1 and course_slug=$2 and status in ('active','completed')",[user.id,group[0].course_slug]));
+      if(!e.length)throw new AppError("You must be enrolled in the related course to join.");
+    }
+    if(group[0].visibility==="cohort"){
+      const e=await asActor(service,()=>sql("select id from enrolments where user_id=$1 and cohort_id is not null and status in ('active','completed')",[user.id]));
+      if(!e.length)throw new AppError("Join a cohort before entering this group.");
+    }
+    await asActor(service,()=>sql("insert into community_group_members(group_id,user_id) values($1,$2) on conflict do nothing",[groupId,user.id]));
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not join group."};}
+}
+
+export async function createCommunityPostAction(groupId:string,title:string,body:string){
+  try{
+    const user=await viewer();if(user.role!=="student")throw new AppError("Only learners can post in the community.");
+    if(title.trim().length<4||body.trim().length<10)throw new AppError("Add a clear title and a message of at least 10 characters.");
+    const member=await asActor(service,()=>sql("select group_id from community_group_members where group_id=$1 and user_id=$2",[groupId,user.id]));
+    if(!member.length)throw new AppError("Join the group before posting.");
+    await asActor(service,()=>sql("insert into community_posts(id,group_id,user_id,title,body) values($1,$2,$3,$4,$5)",[nid(),groupId,user.id,title.trim().slice(0,160),body.trim().slice(0,4000)]));
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not publish post."};}
+}
+
+export async function saveAccessibilityPreferencesAction(lowBandwidth:boolean,preferences:Record<string,boolean>){
+  try{
+    const user=await viewer();
+    await asActor(service,()=>sql("update users set low_bandwidth_mode=$2,accessibility_preferences=$3::jsonb where id=$1",[user.id,lowBandwidth,JSON.stringify(preferences)]));
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not save preferences."};}
+}
