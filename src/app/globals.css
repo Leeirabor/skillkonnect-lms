@@ -836,11 +836,13 @@ a.btn-on-dark-ghost:hover {
 
 /* Compact mobile hero and side carousel controls */
 .hero-inner { position: relative; }
-.hero-carousel-nav { position: absolute; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; gap: .75rem; padding-bottom: .6rem; pointer-events: none; }
+.hero-carousel-nav { position: absolute; inset: 0; z-index: 20; display: block; pointer-events: none; }
 .hero-carousel-nav button { pointer-events: auto; }
-.hero-carousel-dots { display: flex; align-items: center; gap: .5rem; }
+.hero-carousel-dots { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; align-items: center; gap: .5rem; }
 .hero-carousel-dots button { border: 0; padding: 0; }
-.hero-prev, .hero-next { display: none; }
+.hero-prev, .hero-next { display: inline-flex; position: absolute; top: 50%; transform: translateY(-50%); min-width: 2.5rem; min-height: 2.75rem; padding: .25rem; border-radius: .65rem; background: rgba(20,44,70,.78); }
+.hero-prev { left: .75rem; }
+.hero-next { right: .75rem; }
 @media (max-width: 719px) {
   .hero-inner { padding-top: 1.2rem; padding-bottom: 2.6rem; gap: 1rem; }
   .hero-title { margin-top: .45rem; font-size: clamp(1.85rem, 8vw, 2.35rem); line-height: 1.12; }
@@ -848,9 +850,8 @@ a.btn-on-dark-ghost:hover {
   .hero-inner .mt-7 { margin-top: .9rem; }
   .hero-image { height: 9.5rem; border-radius: .9rem; }
   .hero-tagline { display: none; }
-  .hero-carousel-nav { display: block; padding: 0; }
-  .hero-prev, .hero-next { display: inline-flex; position: absolute; top: 52%; min-width: 2.25rem; min-height: 2.5rem; padding: .25rem; border-radius: .65rem; background: rgba(20,44,70,.78); }
+  .hero-carousel-dots { bottom: .55rem; }
+  .hero-prev, .hero-next { min-width: 2.25rem; min-height: 2.5rem; }
   .hero-prev { left: .25rem; }
   .hero-next { right: .25rem; }
-  .hero-carousel-dots { position: absolute; bottom: .55rem; left: 50%; transform: translateX(-50%); }
 }
