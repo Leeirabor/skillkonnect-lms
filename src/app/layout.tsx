@@ -3,7 +3,7 @@ import { DemoBar, Footer, Header } from "@/components/shell";
 import { DemoProvider } from "@/lib/demo-store";
 import { loadSnapshot } from "@/server/snapshot";
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 
@@ -34,7 +34,7 @@ export const viewport: Viewport = {
 
 export const dynamic = "force-dynamic";
 
-async function SnapshotApp({ children }: { children: React.ReactNode }) {
+async function SnapshotApp({ children }: { children: ReactNode }) {
   const snapshot = await loadSnapshot();
   return (
     <DemoProvider snapshot={snapshot}>
@@ -53,7 +53,7 @@ async function SnapshotApp({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en-GB" className={`${inter.variable} ${manrope.variable}`}>
       <body>
