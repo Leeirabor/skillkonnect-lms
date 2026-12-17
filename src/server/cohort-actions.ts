@@ -33,8 +33,20 @@ export async function loadCohortHub() {
     [user.role, user.id],
   ));
   const sessions = rows.length ? await asActor(service, () => sql<Record<string, any>>(
-    "select s.*, c.name as cohort_name from cohort_sessions s join cohorts c on c.id=s.cohort_id where c.id = any($1::text[]) order by s.starts_at",
-    [rows.map((row) => String(row.id))],
+    `select s.*, c.name as cohort_name from cohort_sessions s join cohorts c on c.id=s.cohort_id
+     where c.id = any($1::text[]) and ($2 in ('admin','course_manager') or ($2='instructor' and c.instructor_id=$3)
+       or exists(select 1 from enrolments e where e.cohort_id=c.id and e.user_id=$3 and e.status in ('active','completed')))
+     order by s.starts_at`,
+    [rows.map((row) => String(row.id)),user.role,user.id],
+  )) : [];
+  const roster = ["admin","course_manager","instructor"].includes(user.role) && rows.length ? await asActor(service, () => sql<Record<string,any>>(
+    `select e.cohort_id,e.user_id,u.name from enrolments e join users u on u.id=e.user_id
+     where e.cohort_id=any($1::text[]) and e.status in ('active','completed') order by u.name`,
+    [rows.map((row)=>String(row.id))],
+  )) : [];
+  const attendance = ["admin","course_manager","instructor"].includes(user.role) && sessions.length ? await asActor(service, () => sql<Record<string,any>>(
+    "select session_id,student_id,status,note from cohort_attendance where session_id=any($1::text[])",
+    [sessions.map((row)=>String(row.id))],
   )) : [];
   const staff = user.role === "admin" ? await asActor(service, () => sql<{id:string;name:string;role:string}>(
     "select id,name,role from users where role in ('instructor','course_manager','admin') and status='active' order by name",
@@ -57,6 +69,8 @@ export async function loadCohortHub() {
       sessionCount: Number(row.session_count), joined: enrolledIds.has(String(row.id)),
     })),
     staff: staff.map(row=>({id:String(row.id),name:String(row.name),role:String(row.role)})),
+    roster: roster.map(row=>({cohortId:String(row.cohort_id),studentId:String(row.user_id),name:String(row.name)})),
+    attendance: attendance.map(row=>({sessionId:String(row.session_id),studentId:String(row.student_id),status:String(row.status),note:String(row.note||"")})),
     sessions: sessions.map((row) => ({
       id: String(row.id), cohortId: String(row.cohort_id), cohortName: String(row.cohort_name),
       title: String(row.title), startsAt: new Date(row.starts_at).toISOString(),
