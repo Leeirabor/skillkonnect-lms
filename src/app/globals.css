@@ -875,3 +875,8 @@ a.btn-on-dark-ghost:hover {
 @media (prefers-reduced-motion: reduce) {
   .hero-refined * { scroll-behavior: auto; transition: none !important; }
 }
+
+@media (max-width: 719px) {
+  .split { display: flex; flex-direction: column; }
+  .split > aside { order: -1; }
+}
