@@ -960,7 +960,7 @@ export async function setSupportStatus(actorId: string, id: string, status: stri
   if (actor.role !== "admin" && actor.role !== "support_officer") throw new AppError("You cannot update support requests.");
   const rows = await asActor(service, () => sql<{ user_id: string | null; topic: string }>("select user_id, topic from support_requests where id = $1", [id]));
   await asActor(service, () => sql("update support_requests set status = $2 where id = $1", [id, status]));
-  if (rows[0]?.user_id) await notifyUser(rows[0].user_id, { kind: "support_update", title: "Support request updated", message: \`Your request "\${rows[0].topic}" is now \${status.replaceAll("_", " ")}.\`, href: "/help" });
+  if (rows[0]?.user_id) await notifyUser(rows[0].user_id, { kind: "support_update", title: "Support request updated", message: "Your request \"" + rows[0].topic + "\" is now " + status.replaceAll("_", " ") + ".", href: "/help" });
 }
 
 export async function saveSettings(actorId: string, input: { monthly: number; annual: number; whatsapp: string; vatEnabled: boolean; vatRate: number; quizAttempts: number; quizLockHours: number; assignmentSubmissions: number }) {
