@@ -35,6 +35,13 @@ function accessPhrase(enrolment: { access: string; cohortId?: string }) {
 
 export function Dashboard() {
   const demo = useDemo();
+  const [recentlyViewedSlugs, setRecentlyViewedSlugs] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem("sk_recent_courses") ?? "[]") as unknown;
+      if (Array.isArray(stored)) setRecentlyViewedSlugs(stored.filter((item): item is string => typeof item === "string").slice(0, 8));
+    } catch { setRecentlyViewedSlugs([]); }
+  }, []);
   if (!demo.signedIn) {
     return (
       <Workspace title="Your learning" lede="Log in to see your courses, progress and certificates.">
@@ -44,7 +51,14 @@ export function Dashboard() {
       </Workspace>
     );
   }
-  const mine = demo.enrolments.filter((item) => item.studentId === demo.viewerId && item.status !== "refunded");
+  const mine = demo.enrolments.filter((item) => item.studentId === demo.viewerId && (item.status === "active" || item.status === "completed"));
+  const enrolledSlugs = new Set(mine.map((item) => item.courseSlug));
+  const recentCourses = recentlyViewedSlugs.map((slug) => demo.getCourse(slug)).filter((course) => course?.status === "published" && !enrolledSlugs.has(course.slug));
+  const preferenceTerms = [...demo.profile.interests, demo.profile.occupation].map((item) => item.trim().toLowerCase()).filter((item) => item.length > 1);
+  const preferredCategories = new Set(mine.map((item) => demo.getCourse(item.courseSlug)?.category.toLowerCase()).filter((item): item is string => Boolean(item)));
+  const relatedCourses = demo.courses.filter((course) => course.status === "published" && !enrolledSlugs.has(course.slug) && !recentlyViewedSlugs.includes(course.slug))
+    .map((course) => ({ course, score: preferenceTerms.reduce((score, term) => score + ([course.title, course.summary, course.category, course.instructorName].some((value) => value.toLowerCase().includes(term)) ? 1 : 0), 0) + (preferredCategories.has(course.category.toLowerCase()) ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score).slice(0, 6).map((item) => item.course);
   const suspended = demo.accountStatus === "suspended";
   const pending = demo.assignments.filter((item) => {
     const enrolled = mine.some((row) => row.courseSlug === item.courseSlug);
@@ -67,36 +81,50 @@ export function Dashboard() {
   ];
 
   return (
-    <Workspace title={`Hello, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Your courses, what is due, and the work you have had marked.">
+    <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Pick up where you left off or discover your next course.">
       <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link></div>
       {demo.viewer.gate === "pending" ? <p className="notice mb-4">A parent or guardian still needs to confirm this account. You can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If they do not confirm within 14 days, the account is deleted.</p> : null}
       {demo.viewer.gate === "revoked" ? <p className="notice notice-bad mb-4">Guardian consent was revoked. Enrolment, payment and coursework stay closed until an administrator records consent again.</p> : null}
       {suspended ? <p className="notice notice-bad mb-4">This account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
       {!demo.verified ? <p className="notice mb-4">Confirm your email before you enrol. The link is in your inbox, or it was shown once on the check-email page.</p> : null}
       <div className="stack">
-        <section className="stack">
-          <h2 className="text-2xl">Continue learning</h2>
-          {mine.map((enrolment) => {
-            const course = demo.getCourse(enrolment.courseSlug);
-            const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
-            if (!course) return null;
-            return (
-              <article key={enrolment.id} className="card stack">
-                <div className="flex flex-wrap gap-2">{accessBadges(enrolment, course.priceNaira)}</div>
-                <h3 className="text-xl">{course.title}</h3>
+        {mine.length > 0 ? <section className="stack">
+          <h2 className="text-2xl">Your enrolled courses</h2>
+          <div className="grid-cards cols-5">
+            {mine.map((enrolment) => {
+              const course = demo.getCourse(enrolment.courseSlug);
+              const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
+              if (!course) return null;
+              return <article key={enrolment.id} className="card stack">
+                <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+                <div className="flex flex-wrap gap-1">{accessBadges(enrolment, course.priceNaira)}</div>
+                <h3 className="text-base">{course.title}</h3>
                 <Progress value={progressPercent(enrolment.courseSlug, demo.completed, demo.curricula)} />
-                {next ? (
-                  <Link className="btn btn-primary" href={`/learn/${course.slug}/${next.lesson.id}`}>
-                    Continue: {next.lesson.title}
-                  </Link>
-                ) : (
-                  <Link className="btn btn-secondary" href={`/learn/${course.slug}`}>
-                    Review course
-                  </Link>
-                )}
-              </article>
-            );
-          })}
+                <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{next ? "Continue learning" : "Review course"}</Link>
+              </article>;
+            })}
+          </div>
+        </section> : recentCourses.length > 0 ? <section className="stack">
+          <h2 className="text-2xl">Recently viewed</h2>
+          <div className="grid-cards cols-5">{recentCourses.slice(0, 5).map((course) => <article key={course.slug} className="card stack">
+            <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+            <h3 className="text-base">{course.title}</h3><p className="hint">{course.category}</p><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>Continue exploring</Link>
+          </article>)}</div>
+        </section> : null}
+        {mine.length > 0 && recentCourses.length > 0 ? <section className="stack">
+          <h2 className="text-2xl">Recently viewed</h2>
+          <div className="grid-cards cols-5">{recentCourses.slice(0, 5).map((course) => <article key={course.slug} className="card stack">
+            <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+            <h3 className="text-base">{course.title}</h3><p className="hint">{course.category}</p><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>View course</Link>
+          </article>)}</div>
+        </section> : null}
+        <section className="stack">
+          <h2 className="text-2xl">Courses picked for you</h2>
+          <p className="hint">Suggestions based on your occupation, interests and courses you have taken.</p>
+          {relatedCourses.length > 0 ? <div className="grid-cards cols-5">{relatedCourses.map((course) => <article key={course.slug} className="card stack">
+            <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+            <p className="hint">{course.category}</p><h3 className="text-base">{course.title}</h3><p className="text-xs text-muted">{course.level} · {course.duration}</p><Link className="btn btn-secondary mt-auto" href={`/courses/${course.slug}`}>Explore course</Link>
+          </article>)}</div> : <div className="card"><p>New courses will appear here as they become available.</p></div>}
         </section>
         <section className="grid gap-4 lg:grid-cols-2">
           <article className="card stack">
