@@ -153,8 +153,8 @@ export function CourseHome({ slug }: { slug: string }) {
         <h2 className="text-lg font-bold">Course checklist</h2>
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           <li>{completedLessons === courseLessons.length ? "✓" : "○"} Lessons: {completedLessons}/{courseLessons.length}</li>
-          <li>{pendingQuizzes === 0 ? "✓" : "○"} Quizzes passed: {passedQuizzes}/{courseQuizzes.length}{pendingQuizzes ? " · " + pendingQuizzes + " left" : ""}</li>
-          <li>{pendingAssignments.length === 0 ? "✓" : "○"} Graded tasks: {mine.length - pendingAssignments.length}/{mine.length}</li>
+          <li>{courseQuizzes.length ? (pendingQuizzes === 0 ? "✓" : "○") + " Quizzes passed: " + passedQuizzes + "/" + courseQuizzes.length + (pendingQuizzes ? " · " + pendingQuizzes + " left" : "") : "✓ No quizzes required"}</li>
+          <li>{mine.length ? (pendingAssignments.length === 0 ? "✓" : "○") + " Graded tasks: " + (mine.length - pendingAssignments.length) + "/" + mine.length : "✓ No graded tasks required"}</li>
         </ul>
         {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
         {pendingAssignments.map((item) => {
@@ -193,10 +193,10 @@ export function CourseHome({ slug }: { slug: string }) {
           <h2>Course discussion</h2>
           <p className="hint mt-1">Questions and replies for people on this course.</p>
         </Link>
-        <Link className="card" href={`/learn/${slug}/cohort`}>
+        {course.formats.includes("cohort") ? <Link className="card" href={`/learn/${slug}/cohort`}>
           <h2>Cohort timetable</h2>
-          <p className="hint mt-1">{courseCohorts.length ? courseCohorts.map((item) => item.name).join(", ") : "No cohort is attached to this course."}</p>
-        </Link>
+          <p className="hint mt-1">{courseCohorts.length ? courseCohorts.map((item) => item.name).join(", ") : "View cohort options and schedules."}</p>
+        </Link> : null}
       </div>
       <section className="stack">
         <h2 className="text-2xl">Assignments and practical projects</h2>
