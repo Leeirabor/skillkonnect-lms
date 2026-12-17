@@ -29,6 +29,7 @@ export function MyCourses() {
             </div>
             <h2>{course.title}</h2>
             <p className="hint">{course.owner === "leenkonnect" ? "Leenkonnect course" : "Outside instructor"} · {demo.users.find((user) => user.id === course.instructorId)?.name}</p>
+            <p className="text-sm text-muted">{course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled</p>
             <div className="flex flex-wrap gap-2">
               <Link className="btn btn-primary" href={`/instructor/courses/${course.slug}`}>
                 Edit
@@ -257,14 +258,34 @@ export function Builder({ slug }: { slug: string }) {
   );
 }
 
+type ImportedQuestion = { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string };
+type ImportedTask = { title: string; instructions: string; dueDays: number; moduleId?: string; kind: "assignment" | "lab" | "capstone" };
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i += 1; }
+    else if (ch === '"') quoted = !quoted;
+    else if (ch === "," && !quoted) { row.push(cell.trim()); cell = ""; }
+    else if ((ch === "\n" || ch === "\r") && !quoted) { if (ch === "\r" && text[i + 1] === "\n") i += 1; row.push(cell.trim()); cell = ""; if (row.some(Boolean)) rows.push(row); row = []; }
+    else cell += ch;
+  }
+  row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); return rows;
+}
+function csvColumnMap(header: string[]) { return Object.fromEntries(header.map((value, index) => [value.trim().toLowerCase().replace(/[^a-z0-9]/g, ""), index])); }
+
 export function AssessmentBuilder({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
   const courseQuizzes = demo.quizList.filter((quiz) => quiz.courseSlug === slug);
   const courseTasks = demo.assignments.filter((item) => item.courseSlug === slug);
+  const modules = demo.curricula[slug] ?? [];
   const [quizId, setQuizId] = useState(courseQuizzes[0]?.id ?? "");
   const [prompt, setPrompt] = useState("");
   const [kind, setKind] = useState<"multiple_choice" | "true_false">("multiple_choice");
+  const [choices, setChoices] = useState([{ id: "a", text: "Option A" }, { id: "b", text: "Option B" }, { id: "c", text: "Option C" }, { id: "d", text: "Option D" }]);
+  const [correctId, setCorrectId] = useState("a");
+  const [explanation, setExplanation] = useState("");
   const [quizTitle, setQuizTitle] = useState("");
   const [quizPassMark, setQuizPassMark] = useState("70");
   const [quizLesson, setQuizLesson] = useState("");
@@ -272,152 +293,142 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
   const [workTitle, setWorkTitle] = useState("");
   const [workInstructions, setWorkInstructions] = useState("");
   const [workKind, setWorkKind] = useState<"assignment" | "lab" | "capstone">("assignment");
-  const [workModule, setWorkModule] = useState(demo.curricula[slug]?.[0]?.id ?? "");
+  const [workModule, setWorkModule] = useState(modules[0]?.id ?? "");
   const [dueDays, setDueDays] = useState("14");
+  const [questionImport, setQuestionImport] = useState<ImportedQuestion[]>([]);
+  const [taskImport, setTaskImport] = useState<ImportedTask[]>([]);
+  const [importError, setImportError] = useState("");
   if (!course) return <Workspace title="Course not found"><p>Missing course.</p></Workspace>;
+  const resetChoices = (next: "multiple_choice" | "true_false") => {
+    setKind(next);
+    if (next === "true_false") { setChoices([{ id: "true", text: "True" }, { id: "false", text: "False" }]); setCorrectId("true"); }
+    else { setChoices([{ id: "a", text: "Option A" }, { id: "b", text: "Option B" }, { id: "c", text: "Option C" }, { id: "d", text: "Option D" }]); setCorrectId("a"); }
+  };
+  const readQuestionCsv = async (file: File) => {
+    setImportError(""); setQuestionImport([]);
+    try {
+      const rows = parseCsv(await file.text());
+      if (rows.length < 2) throw new Error("The CSV needs a header row and at least one question.");
+      const columns = csvColumnMap(rows[0]); const get = (row: string[], key: string) => row[columns[key] ?? -1] ?? "";
+      const parsed = rows.slice(1).map((row, index): ImportedQuestion => {
+        const rawType = get(row, "type").toLowerCase().replace(/[^a-z]/g, "");
+        const qkind = rawType === "tf" || rawType === "truefalse" ? "true_false" : rawType === "mcq" || rawType === "multiplechoice" ? "multiple_choice" : "";
+        const question = get(row, "question");
+        if (!qkind || question.length < 5) throw new Error("Row " + (index + 2) + ": provide a valid type and question.");
+        if (qkind === "true_false") {
+          const answer = get(row, "correctanswer").toLowerCase();
+          if (answer !== "true" && answer !== "false") throw new Error("Row " + (index + 2) + ": correctAnswer must be True or False.");
+          return { prompt: question, kind: qkind, choices: [{ id: "true", text: "True" }, { id: "false", text: "False" }], correctId: answer, explanation: get(row, "explanation") };
+        }
+        const texts = ["optiona", "optionb", "optionc", "optiond"].map((key) => get(row, key)).filter(Boolean);
+        if (texts.length < 2) throw new Error("Row " + (index + 2) + ": MCQ needs at least two options.");
+        const answer = get(row, "correctanswer").trim(); const letterIndex = ["a", "b", "c", "d"].indexOf(answer.toLowerCase());
+        const textIndex = texts.findIndex((value) => value.toLowerCase() === answer.toLowerCase());
+        const answerIndex = letterIndex >= 0 ? letterIndex : textIndex;
+        if (answerIndex < 0 || answerIndex >= texts.length) throw new Error("Row " + (index + 2) + ": correctAnswer must be A/B/C/D or match an option.");
+        return { prompt: question, kind: qkind, choices: texts.map((text, i) => ({ id: ["a", "b", "c", "d"][i], text })), correctId: ["a", "b", "c", "d"][answerIndex], explanation: get(row, "explanation") };
+      });
+      setQuestionImport(parsed);
+    } catch (error) { setImportError(error instanceof Error ? error.message : "Could not read this CSV."); }
+  };
+  const readTaskCsv = async (file: File) => {
+    setImportError(""); setTaskImport([]);
+    try {
+      const rows = parseCsv(await file.text());
+      if (rows.length < 2) throw new Error("The CSV needs a header row and at least one task.");
+      const columns = csvColumnMap(rows[0]); const get = (row: string[], key: string) => row[columns[key] ?? -1] ?? "";
+      const parsed = rows.slice(1).map((row, index): ImportedTask => {
+        const title = get(row, "title"); const rawKind = get(row, "kind").toLowerCase();
+        const taskKind = rawKind === "lab" || rawKind === "capstone" ? rawKind : rawKind === "assignment" || !rawKind ? "assignment" : "";
+        const moduleTitle = get(row, "moduletitle"); const module = modules.find((item) => item.title.trim().toLowerCase() === moduleTitle.trim().toLowerCase());
+        const days = Number(get(row, "duedays") || "14"); const instructions = get(row, "instructions").replace(/\\n/g, "\n");
+        if (title.trim().length < 3 || !taskKind || !instructions.trim() || !Number.isInteger(days) || days < 1 || days > 365) throw new Error("Row " + (index + 2) + ": check title, kind, instructions and dueDays (1–365).");
+        if (taskKind !== "capstone" && !module) throw new Error("Row " + (index + 2) + ": moduleTitle must exactly match a module in this course.");
+        return { title, kind: taskKind, moduleId: module?.id, instructions, dueDays: days };
+      });
+      setTaskImport(parsed);
+    } catch (error) { setImportError(error instanceof Error ? error.message : "Could not read this CSV."); }
+  };
+  const questionTemplate = "type,question,optionA,optionB,optionC,optionD,correctAnswer,explanation\nmultiple_choice,What does CPU stand for?,Central Processing Unit,Computer Personal Unit,Central Program Utility,Control Processing Unit,A,The CPU executes instructions.\ntrue_false,HTML is a programming language.,,,,,False,HTML is a markup language.";
+  const taskTemplate = "title,kind,moduleTitle,instructions,dueDays\nBuild a simple website,assignment,Module 1,Create a responsive homepage and submit source code.,14\nFinal portfolio,capstone,,Build and submit your portfolio.,21";
   return (
     <Workspace title="Assessments and practical work" lede={course.title}>
       <div className="stack">
-        <p>Pass mark is fixed at 70% for this prototype. The late rule is 10% per day, and nothing is accepted after 3 days.</p>
+        <p>Pass marks are set per quiz. Objective questions are automatically graded; practical work is reviewed by an instructor.</p>
         <section className="card stack">
           <h2>Create a quiz</h2>
-          <p className="hint">Create a course-wide quiz or attach it to a specific lesson. Objective questions are automatically graded.</p>
+          <p className="hint">Create a course-wide quiz or attach it to a specific lesson.</p>
           <form className="stack" onSubmit={async (event) => {
             event.preventDefault();
             const result = await demo.createQuiz(slug, quizTitle.trim(), Number(quizPassMark), quizLesson || undefined);
-            if (result.ok) { setQuizId(result.id); setQuizTitle(""); setNote("Quiz created. Add its questions below."); }
-            else setNote(result.error);
+            if (result.ok) { setQuizId(result.id); setQuizTitle(""); setNote("Quiz created. Add questions below."); } else setNote(result.error);
           }}>
-            <label className="field">
-              <span>Quiz title</span>
-              <input value={quizTitle} onChange={(event) => setQuizTitle(event.target.value)} minLength={3} required />
-            </label>
-            <label className="field">
-              <span>Attach to lesson (optional)</span>
-              <select value={quizLesson} onChange={(event) => setQuizLesson(event.target.value)}>
-                <option value="">Course-wide quiz</option>
-                {(demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{mod.title} — {lesson.title}</option>))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Pass mark (%)</span>
-              <input type="number" min={1} max={100} value={quizPassMark} onChange={(event) => setQuizPassMark(event.target.value)} required />
-            </label>
+            <label className="field"><span>Quiz title</span><input value={quizTitle} onChange={(event) => setQuizTitle(event.target.value)} minLength={3} required /></label>
+            <label className="field"><span>Attach to lesson (optional)</span><select value={quizLesson} onChange={(event) => setQuizLesson(event.target.value)}><option value="">Course-wide quiz</option>{modules.flatMap((mod) => mod.lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{mod.title} — {lesson.title}</option>))}</select></label>
+            <label className="field"><span>Pass mark (%)</span><input type="number" min={1} max={100} value={quizPassMark} onChange={(event) => setQuizPassMark(event.target.value)} required /></label>
             <button className="btn btn-primary" type="submit">Create quiz</button>
           </form>
         </section>
         <section className="stack">
           <h2 className="text-2xl">Quizzes</h2>
-          {courseQuizzes.length === 0 ? <p>No quiz on this example course yet.</p> : null}
-          {courseQuizzes.map((quiz) => (
-            <article key={quiz.id} className="card">
-              <h3>{quiz.title}</h3>
-              <p className="hint">
-                {quiz.questions.length} questions · pass mark {quiz.passMark}%
-              </p>
-              <ul className="mt-2 grid">
-                {quiz.questions.map((question) => (
-                  <li key={question.id}>{question.prompt}</li>
-                ))}
-                {demo.extraQuestions
-                  .filter((question) => question.quizId === quiz.id)
-                  .map((question) => (
-                    <li key={question.id}>{question.prompt} · added</li>
-                  ))}
-              </ul>
-            </article>
-          ))}
-          {courseQuizzes.length ? (
-            <form
-              className="card stack"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!prompt.trim() || !quizId) return;
-                demo.addQuestion(quizId, prompt.trim(), kind);
-                setPrompt("");
-                setNote("Question added. It appears the next time that quiz is taken.");
-              }}
-            >
+          {courseQuizzes.length === 0 ? <p>No quiz on this course yet.</p> : null}
+          {courseQuizzes.map((quiz) => <article key={quiz.id} className="card stack"><h3>{quiz.title}</h3><p className="hint">{quiz.questions.length} questions · pass mark {quiz.passMark}%</p><ul className="grid">{quiz.questions.map((question) => <li key={question.id}>{question.prompt}</li>)}</ul></article>)}
+          {courseQuizzes.length > 0 ? (
+            <form className="card stack" onSubmit={async (event) => {
+              event.preventDefault();
+              const result = await demo.addQuestion(quizId, { prompt, kind, choices, correctId, explanation });
+              setNote(result.ok ? "Question added to the quiz." : result.error);
+              if (result.ok) { setPrompt(""); setExplanation(""); }
+            }}>
               <h3>Add a question</h3>
-              <label className="field">
-                <span>Quiz</span>
-                <select value={quizId} onChange={(event) => setQuizId(event.target.value)}>
-                  {courseQuizzes.map((quiz) => (
-                    <option key={quiz.id} value={quiz.id}>
-                      {quiz.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Type</span>
-                <select value={kind} onChange={(event) => setKind(event.target.value as "multiple_choice" | "true_false")}>
-                  <option value="multiple_choice">Multiple choice</option>
-                  <option value="true_false">True or false</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Prompt</span>
-                <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} />
-              </label>
-              <button className="btn btn-primary" type="submit">
-                Add question
-              </button>
+              <label className="field"><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.target.value)}>{courseQuizzes.map((quiz) => <option key={quiz.id} value={quiz.id}>{quiz.title}</option>)}</select></label>
+              <label className="field"><span>Type</span><select value={kind} onChange={(event) => resetChoices(event.target.value as "multiple_choice" | "true_false")}><option value="multiple_choice">Multiple choice</option><option value="true_false">True or false</option></select></label>
+              <label className="field"><span>Question</span><textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} minLength={5} required /></label>
+              <div className="stack"><h4>Answer options</h4>{choices.map((choice) => <div key={choice.id} className="grid gap-2 sm:grid-cols-[1fr_auto]"><label className="field"><span>Option {choice.id.toUpperCase()}</span><input value={choice.text} disabled={kind === "true_false"} onChange={(event) => setChoices((old) => old.map((item) => item.id === choice.id ? { ...item, text: event.target.value } : item))} required /></label><label className="flex items-center gap-2"><input type="radio" name="correct-answer" checked={correctId === choice.id} onChange={() => setCorrectId(choice.id)} /> Correct answer</label></div>)}
+                {kind === "multiple_choice" && choices.length < 6 ? <button type="button" className="btn btn-secondary w-fit" onClick={() => { const id = ["a","b","c","d","e","f"][choices.length]; setChoices([...choices,{id,text:""}]); }}>Add option</button> : null}
+                {kind === "multiple_choice" && choices.length > 2 ? <button type="button" className="btn btn-secondary w-fit" onClick={() => { const next = choices.slice(0,-1); setChoices(next); if (!next.some((item) => item.id === correctId)) setCorrectId(next[0].id); }}>Remove last option</button> : null}
+              </div>
+              <label className="field"><span>Explanation (optional)</span><textarea value={explanation} onChange={(event) => setExplanation(event.target.value)} rows={2} /></label>
+              <button className="btn btn-primary" type="submit" disabled={!quizId}>Add question</button>
             </form>
           ) : null}
+          <section className="card stack">
+            <h3>Import quiz questions in bulk</h3>
+            <p className="hint">Prepare a spreadsheet and export it as CSV. Columns: type, question, optionA–optionD, correctAnswer, explanation. Use A/B/C/D for MCQ answers and True/False for T/F. Imports are validated before saving.</p>
+            <a className="btn btn-secondary w-fit" href={"data:text/csv;charset=utf-8," + encodeURIComponent(questionTemplate)} download="skillkonnect-quiz-template.csv">Download quiz CSV template</a>
+            <label className="field"><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.target.value)}>{courseQuizzes.map((quiz) => <option key={quiz.id} value={quiz.id}>{quiz.title}</option>)}</select></label>
+            <input type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readQuestionCsv(file); }} />
+            {questionImport.length ? <p>{questionImport.length} questions ready to import.</p> : null}
+            <button className="btn btn-primary w-fit" type="button" disabled={!questionImport.length || !quizId} onClick={async () => { const result = await demo.importQuestions(quizId, questionImport); setNote(result.ok ? result.count + " questions imported." : result.error); if (result.ok) setQuestionImport([]); }}>Import questions</button>
+          </section>
         </section>
         <section className="stack">
           <h2 className="text-2xl">Assignments, guided labs and capstones</h2>
-          {courseTasks.map((item) => (
-            <article key={item.id} className="card stack">
-              <h3>{item.title}</h3>
-              <p className="hint">{item.kind === "lab" ? "Guided practical lab" : item.kind === "capstone" ? "End-of-course capstone" : "Module assignment"} · {item.moduleId ? demo.curricula[slug]?.find((mod) => mod.id === item.moduleId)?.title ?? "Module" : "End of course"}</p>
-              <p>Due {item.due ? formatWhen(item.due) : "after enrolment"}</p>
-              <ul className="bullets">
-                {item.instructions.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              <p className="hint">Learners can send text and a file. Resubmission is allowed inside the late window.</p>
-            </article>
-          ))}
+          {courseTasks.map((item) => <article key={item.id} className="card stack"><h3>{item.title}</h3><p className="hint">{item.kind === "lab" ? "Guided practical lab" : item.kind === "capstone" ? "End-of-course capstone" : "Module assignment"} · {item.moduleId ? modules.find((mod) => mod.id === item.moduleId)?.title ?? "Module" : "End of course"}</p><p>Due {item.due ? formatWhen(item.due) : "after enrolment"}</p><ul className="bullets">{item.instructions.map((line) => <li key={line}>{line}</li>)}</ul></article>)}
           <form className="card stack" onSubmit={async (event) => {
             event.preventDefault();
-            if (!workTitle.trim() || !workInstructions.trim()) return;
             const result = await demo.addTask(slug, workTitle.trim(), workInstructions.trim(), Number(dueDays), workKind === "capstone" ? undefined : workModule, workKind);
             setNote(result.ok ? "Practical work added to the course." : result.error);
             if (result.ok) { setWorkTitle(""); setWorkInstructions(""); }
           }}>
             <h3>Add practical work</h3>
-            <label className="field">
-              <span>Type</span>
-              <select value={workKind} onChange={(event) => setWorkKind(event.target.value as "assignment" | "lab" | "capstone")}>
-                <option value="assignment">Assignment — mini project for a module</option>
-                <option value="lab">Guided lab — practical activity with instructor review</option>
-                <option value="capstone">Capstone — final end-of-course project</option>
-              </select>
-            </label>
-            {workKind !== "capstone" ? <label className="field">
-              <span>Module</span>
-              <select value={workModule} onChange={(event) => setWorkModule(event.target.value)} required>
-                {(demo.curricula[slug] ?? []).map((mod) => <option key={mod.id} value={mod.id}>{mod.title}</option>)}
-              </select>
-            </label> : <p className="hint">Capstones are listed at the end of the course.</p>}
-            <label className="field">
-              <span>Title</span>
-              <input value={workTitle} onChange={(event) => setWorkTitle(event.target.value)} required minLength={3} />
-            </label>
-            <label className="field">
-              <span>Instructions and expected submission (one item per line)</span>
-              <textarea value={workInstructions} onChange={(event) => setWorkInstructions(event.target.value)} rows={5} required />
-            </label>
-            <label className="field">
-              <span>Days after enrolment to submit</span>
-              <input type="number" min={1} max={365} value={dueDays} onChange={(event) => setDueDays(event.target.value)} required />
-            </label>
+            <label className="field"><span>Type</span><select value={workKind} onChange={(event) => setWorkKind(event.target.value as "assignment" | "lab" | "capstone")}><option value="assignment">Assignment — module project</option><option value="lab">Guided lab — practical activity</option><option value="capstone">Capstone — final project</option></select></label>
+            {workKind !== "capstone" ? <label className="field"><span>Module</span><select value={workModule} onChange={(event) => setWorkModule(event.target.value)} required>{modules.map((mod) => <option key={mod.id} value={mod.id}>{mod.title}</option>)}</select></label> : <p className="hint">Capstones are listed at the end of the course.</p>}
+            <label className="field"><span>Title</span><input value={workTitle} onChange={(event) => setWorkTitle(event.target.value)} required minLength={3} /></label>
+            <label className="field"><span>Instructions (one item per line)</span><textarea value={workInstructions} onChange={(event) => setWorkInstructions(event.target.value)} rows={5} required /></label>
+            <label className="field"><span>Days after enrolment to submit</span><input type="number" min={1} max={365} value={dueDays} onChange={(event) => setDueDays(event.target.value)} required /></label>
             <button className="btn btn-primary" type="submit">Add practical work</button>
           </form>
+          <section className="card stack">
+            <h3>Import assignments and practical work in bulk</h3>
+            <p className="hint">CSV columns: title, kind, moduleTitle, instructions, dueDays. Kind is assignment, lab or capstone. Module title must exactly match a course module; leave blank for capstones.</p>
+            <a className="btn btn-secondary w-fit" href={"data:text/csv;charset=utf-8," + encodeURIComponent(taskTemplate)} download="skillkonnect-assignments-template.csv">Download assignments CSV template</a>
+            <input type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readTaskCsv(file); }} />
+            {taskImport.length ? <p>{taskImport.length} tasks ready to import.</p> : null}
+            <button className="btn btn-primary w-fit" type="button" disabled={!taskImport.length} onClick={async () => { const result = await demo.importTasks(slug, taskImport); setNote(result.ok ? result.count + " tasks imported." : result.error); if (result.ok) setTaskImport([]); }}>Import tasks</button>
+          </section>
         </section>
+        {importError ? <p role="alert">{importError}</p> : null}
         {note ? <p role="status">{note}</p> : null}
       </div>
     </Workspace>
