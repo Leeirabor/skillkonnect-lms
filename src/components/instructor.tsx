@@ -320,13 +320,13 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
           if (answer !== "true" && answer !== "false") throw new Error("Row " + (index + 2) + ": correctAnswer must be True or False.");
           return { prompt: question, kind: qkind, choices: [{ id: "true", text: "True" }, { id: "false", text: "False" }], correctId: answer, explanation: get(row, "explanation") };
         }
-        const texts = ["optiona", "optionb", "optionc", "optiond"].map((key) => get(row, key)).filter(Boolean);
-        if (texts.length < 2) throw new Error("Row " + (index + 2) + ": MCQ needs at least two options.");
-        const answer = get(row, "correctanswer").trim(); const letterIndex = ["a", "b", "c", "d"].indexOf(answer.toLowerCase());
-        const textIndex = texts.findIndex((value) => value.toLowerCase() === answer.toLowerCase());
-        const answerIndex = letterIndex >= 0 ? letterIndex : textIndex;
-        if (answerIndex < 0 || answerIndex >= texts.length) throw new Error("Row " + (index + 2) + ": correctAnswer must be A/B/C/D or match an option.");
-        return { prompt: question, kind: qkind, choices: texts.map((text, i) => ({ id: ["a", "b", "c", "d"][i], text })), correctId: ["a", "b", "c", "d"][answerIndex], explanation: get(row, "explanation") };
+        const letters = ["a", "b", "c", "d"];
+        const choices = ["optiona", "optionb", "optionc", "optiond"].map((key, i) => ({ id: letters[i], text: get(row, key) })).filter((choice) => choice.text);
+        if (choices.length < 2) throw new Error("Row " + (index + 2) + ": MCQ needs at least two options.");
+        const answer = get(row, "correctanswer").trim().toLowerCase();
+        const selected = choices.find((choice) => choice.id === answer) ?? choices.find((choice) => choice.text.toLowerCase() === answer);
+        if (!selected) throw new Error("Row " + (index + 2) + ": correctAnswer must be A/B/C/D or match an option.");
+        return { prompt: question, kind: qkind, choices, correctId: selected.id, explanation: get(row, "explanation") };
       });
       setQuestionImport(parsed);
     } catch (error) { setImportError(error instanceof Error ? error.message : "Could not read this CSV."); }
@@ -340,11 +340,11 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
       const parsed = rows.slice(1).map((row, index): ImportedTask => {
         const title = get(row, "title"); const rawKind = get(row, "kind").toLowerCase();
         const taskKind = rawKind === "lab" || rawKind === "capstone" ? rawKind : rawKind === "assignment" || !rawKind ? "assignment" : "";
-        const moduleTitle = get(row, "moduletitle"); const module = modules.find((item) => item.title.trim().toLowerCase() === moduleTitle.trim().toLowerCase());
+        const moduleTitle = get(row, "moduletitle"); const matchedModule = modules.find((item) => item.title.trim().toLowerCase() === moduleTitle.trim().toLowerCase());
         const days = Number(get(row, "duedays") || "14"); const instructions = get(row, "instructions").replace(/\\n/g, "\n");
         if (title.trim().length < 3 || !taskKind || !instructions.trim() || !Number.isInteger(days) || days < 1 || days > 365) throw new Error("Row " + (index + 2) + ": check title, kind, instructions and dueDays (1–365).");
-        if (taskKind !== "capstone" && !module) throw new Error("Row " + (index + 2) + ": moduleTitle must exactly match a module in this course.");
-        return { title, kind: taskKind, moduleId: module?.id, instructions, dueDays: days };
+        if (taskKind !== "capstone" && !matchedModule) throw new Error("Row " + (index + 2) + ": moduleTitle must exactly match a module in this course.");
+        return { title, kind: taskKind, moduleId: matchedModule?.id, instructions, dueDays: days };
       });
       setTaskImport(parsed);
     } catch (error) { setImportError(error instanceof Error ? error.message : "Could not read this CSV."); }
@@ -398,7 +398,7 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
             <a className="btn btn-secondary w-fit" href={"data:text/csv;charset=utf-8," + encodeURIComponent(questionTemplate)} download="skillkonnect-quiz-template.csv">Download quiz CSV template</a>
             <label className="field"><span>Quiz</span><select value={quizId} onChange={(event) => setQuizId(event.target.value)}>{courseQuizzes.map((quiz) => <option key={quiz.id} value={quiz.id}>{quiz.title}</option>)}</select></label>
             <input type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readQuestionCsv(file); }} />
-            {questionImport.length ? <p>{questionImport.length} questions ready to import.</p> : null}
+            {questionImport.length ? <><p>{questionImport.length} questions ready to import. Preview:</p><ul className="grid">{questionImport.slice(0, 5).map((item, index) => <li key={index}>{index + 1}. {item.prompt} · {item.kind === "true_false" ? "True/False" : "MCQ"} · Correct: {item.choices.find((choice) => choice.id === item.correctId)?.text}</li>)}</ul></> : null}
             <button className="btn btn-primary w-fit" type="button" disabled={!questionImport.length || !quizId} onClick={async () => { const result = await demo.importQuestions(quizId, questionImport); setNote(result.ok ? result.count + " questions imported." : result.error); if (result.ok) setQuestionImport([]); }}>Import questions</button>
           </section>
         </section>
@@ -424,7 +424,7 @@ export function AssessmentBuilder({ slug }: { slug: string }) {
             <p className="hint">CSV columns: title, kind, moduleTitle, instructions, dueDays. Kind is assignment, lab or capstone. Module title must exactly match a course module; leave blank for capstones.</p>
             <a className="btn btn-secondary w-fit" href={"data:text/csv;charset=utf-8," + encodeURIComponent(taskTemplate)} download="skillkonnect-assignments-template.csv">Download assignments CSV template</a>
             <input type="file" accept=".csv,text/csv" onChange={(event) => { const file = event.target.files?.[0]; if (file) void readTaskCsv(file); }} />
-            {taskImport.length ? <p>{taskImport.length} tasks ready to import.</p> : null}
+            {taskImport.length ? <><p>{taskImport.length} tasks ready to import. Preview:</p><ul className="grid">{taskImport.slice(0, 5).map((item, index) => <li key={index}>{index + 1}. {item.title} · {item.kind} · {modules.find((mod) => mod.id === item.moduleId)?.title ?? "End of course"}</li>)}</ul></> : null}
             <button className="btn btn-primary w-fit" type="button" disabled={!taskImport.length} onClick={async () => { const result = await demo.importTasks(slug, taskImport); setNote(result.ok ? result.count + " tasks imported." : result.error); if (result.ok) setTaskImport([]); }}>Import tasks</button>
           </section>
         </section>
