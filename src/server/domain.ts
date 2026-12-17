@@ -262,7 +262,7 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
     if (course.status !== "published" || Number(course.price_naira) <= 0) throw new AppError("That course does not need a payment.");
     net = Number(course.price_naira);
     description = String(course.title);
-    instructorId = String(course.instructor_id ?? "");
+    instructorId = course.owner === "instructor" ? String(course.instructor_id ?? "") : "";
   } else {
     net = input.planId === "annual" ? settings.annual : settings.monthly;
     description = input.planId === "annual" ? "SkillKonnect annual subscription" : "SkillKonnect monthly subscription";
