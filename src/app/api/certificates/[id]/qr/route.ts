@@ -17,15 +17,15 @@ async function origin() {
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  const file = await certificateFile(id);
-  if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
-  const token = (await cookies()).get("sk_session")?.value ?? "";
-  const user = token ? await userBySession(token) : null;
-  if (!file.listed && user?.id !== file.userId) {
-    return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
-  }
   try {
+    const { id } = await context.params;
+    const file = await certificateFile(id);
+    if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
+    const token = (await cookies()).get("sk_session")?.value ?? "";
+    const user = token ? await userBySession(token) : null;
+    if (!file.listed && user?.id !== file.userId) {
+      return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
+    }
     const png = await renderQrPng(`${await origin()}/verify/${file.id}`);
     return new Response(new Uint8Array(png), {
       headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=3600" },
