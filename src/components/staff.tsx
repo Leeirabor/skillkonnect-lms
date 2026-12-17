@@ -65,7 +65,7 @@ export function AdminHome() {
           <article className="card"><h2 className="text-base">Platform allocation (excl. VAT)</h2><p className="font-display text-2xl">{naira(platformNet)}</p><p className="hint">Includes Leenkonnect-owned course proceeds and instructor-course commission.</p></article>
           <article className="card"><h2 className="text-base">Course VAT recorded</h2><p className="font-display text-2xl">{naira(vatCollected)}</p><p className="hint">VAT charged on course prices; Flutterwave split-fee VAT is separate.</p></article>
           <article className="card"><h2 className="text-base">Active course enrolments</h2><p className="font-display text-2xl">{demo.enrolments.filter((item) => item.status !== "refunded").length}</p><p className="hint">Unique enrolment records, excluding refunds.</p></article>
-          <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Five active programmes. Open cohort operations to assign instructors and manage enrolment.</p><Link href="/admin/cohorts">Manage cohorts</Link></article>
+          <article className="card"><h2 className="text-base">Cohort tracking</h2><p className="font-display text-2xl">{demo.cohorts.length}</p><p className="hint">Five active programmes. Open cohort operations to assign instructors and manage enrolment.</p><Link href="/admin/cohorts">Manage cohorts</Link><Link href="/admin/portfolio">Portfolio reviews</Link></article>
         </section>
         <section className="card stack">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2>Course performance</h2><Link href="/admin/courses">Manage courses</Link><Link href="/admin/cohorts">Manage cohorts</Link></div>
@@ -102,7 +102,7 @@ export function ManageHome() {
           </article>
         </div>
         <Metrics />
-        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage five instructor-led programmes, staff assignments and schedules.</p></div><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link></section>
+        <section className="card flex flex-wrap items-center justify-between gap-3"><div><h2>Cohort operations</h2><p className="hint">Manage five instructor-led programmes, staff assignments and schedules.</p></div><div className="flex flex-wrap gap-2"><Link className="btn btn-primary" href="/manage/cohorts">Open cohorts</Link><Link className="btn btn-secondary" href="/manage/portfolio">Portfolio reviews</Link></div></section>
       </div>
     </Workspace>
   );
