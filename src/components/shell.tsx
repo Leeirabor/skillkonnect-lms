@@ -60,15 +60,17 @@ const publicLinks = [
   { href: "/faq", label: "FAQ" },
 ];
 
+function ProfileAvatar({ url, initials }: { url: string | null; initials: string }) {
+  const [failed, setFailed] = useState(false);
+  return url && !failed ? <img src={url} alt="" className="h-full w-full object-cover" onError={() => setFailed(true)} /> : <span>{initials}</span>;
+}
+
 export function Header() {
   const pathname = usePathname();
   const demo = useDemo();
   const [menuPath, setMenuPath] = useState<string | null>(null);
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const open = menuPath === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => { setAvatarFailed(false); }, [demo.profile.avatarUrl]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -101,7 +103,7 @@ export function Header() {
           </Link> : null}
           {account ? (
             <Link href={account.href} className="ml-2 inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-line bg-surface font-semibold text-sm text-inherit no-underline" aria-label="Open your profile" title={account.label}>
-              {demo.profile.avatarUrl && !avatarFailed ? <img key={demo.profile.avatarUrl} src={demo.profile.avatarUrl} alt="" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : <span>{initials}</span>}
+              <ProfileAvatar key={demo.profile.avatarUrl ?? "no-photo"} url={demo.profile.avatarUrl} initials={initials} />
             </Link>
           ) : (
             <Link href="/login" className="btn btn-primary ml-2">
