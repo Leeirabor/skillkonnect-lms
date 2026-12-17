@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -256,6 +256,16 @@ export async function videoAction(lessonId: string, form: FormData) {
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function lessonResourceAction(lessonId: string, form: FormData) {
+  try {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "Choose a document." };
+    const title = String(form.get("title") ?? "");
+    await attachLessonResource((await viewer()).id, lessonId, title, file.name, file.type, Buffer.from(await file.arrayBuffer()));
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
 }
 
 export async function playbackAction(lessonId: string, quality: "480" | "720") {
