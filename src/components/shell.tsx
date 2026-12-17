@@ -237,6 +237,8 @@ export function Workspace({
           ["/instructor/students", "Students"],
           ["/instructor/cohorts", "Cohorts"],
           ["/instructor/earnings", "Earnings"],
+          ["/instructor/portfolio", "Portfolio reviews"],
+          ["/notifications", "Notifications"],
           ["/profile", "Profile and payout account"],
         ]
       : role === "support_officer"
