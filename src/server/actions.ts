@@ -72,10 +72,8 @@ export async function googleSignupCompleteAction(input: {
     const jar = await cookies();
     const pending = jar.get("sk_google_signup")?.value ?? "";
     if (!pending) throw new AppError("Your Google sign-up session expired. Start again.");
-    const identity = JSON.parse(Buffer.from(pending, "base64url").toString("utf8")) as { email?: string; sub?: string };
-    if (!identity.email || !identity.sub) throw new AppError("Your Google sign-up session is invalid. Start again.");
     const token = await registerGoogleAccount({
-      email: identity.email, googleSubject: identity.sub, ...input, origin: await origin(), ip: await ip(), userAgent: await userAgent(),
+      signupToken: pending, ...input, origin: await origin(), ip: await ip(), userAgent: await userAgent(),
     });
     jar.delete("sk_google_signup");
     await remember(token);
