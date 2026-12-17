@@ -1152,17 +1152,22 @@ export async function changePassword(userId: string, current: string, next: stri
 export async function attemptFile(userId: string, attemptId: string) {
   const user = await mustUser(userId);
   const rows = await asActor(service, () =>
-    sql<{ file_name: string; file_data: Buffer | null; owner: string; instructor_id: string | null }>(
-      `select a.file_name, a.file_data, s.user_id as owner, c.instructor_id
+    sql<{ file_name: string; file_data: Buffer | null; owner: string; instructor_id: string | null; assigned_cohort: boolean }>(
+      `select a.file_name, a.file_data, s.user_id as owner, c.instructor_id,
+         exists(
+           select 1 from enrolments e join cohorts ch on ch.id = e.cohort_id
+           where e.user_id = s.user_id and e.course_slug = g.course_slug
+             and e.status in ('active','completed') and ch.manager_id = $2
+         ) as assigned_cohort
        from attempts a join submissions s on s.id = a.submission_id
        join assignments g on g.id = s.assignment_id join courses c on c.slug = g.course_slug
        where a.id = $1`,
-      [attemptId],
+      [attemptId, userId],
     ),
   );
   const row = rows[0];
   if (!row?.file_data) return null;
-  const allowed = row.owner === user.id || user.role === "admin" || user.role === "course_manager" || row.instructor_id === user.id;
+  const allowed = row.owner === user.id || user.role === "admin" || (user.role === "course_manager" && row.assigned_cohort) || row.instructor_id === user.id;
   if (!allowed) throw new AppError("You cannot open that file.");
   return { name: row.file_name || "submission", data: row.file_data };
 }
