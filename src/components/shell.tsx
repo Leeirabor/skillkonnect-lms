@@ -69,6 +69,7 @@ export function Header() {
   const pathname = usePathname();
   const demo = useDemo();
   const [menuPath, setMenuPath] = useState<string | null>(null);
+  const [globalSearch, setGlobalSearch] = useState("");
   const open = menuPath === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -81,6 +82,7 @@ export function Header() {
 
   const account = demo.signedIn ? { href: "/profile", label: "Profile" } : null;
   const learningLink = demo.signedIn && demo.role === "student" ? ["/student", "My courses"] : demo.signedIn && demo.role === "instructor" ? ["/instructor", "My courses"] : null;
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const term = globalSearch.trim(); if (term) router.push(`/catalogue?q=${encodeURIComponent(term)}`); else router.push("/catalogue"); setMenuPath(null); };
   const initials = demo.profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U";
 
   return (
@@ -90,6 +92,11 @@ export function Header() {
           <Logo />
         </Link>
         <p className="desktop-only m-0 text-sm text-muted">A Leenkonnect company</p>
+        <form className="header-search desktop-only" role="search" onSubmit={submitSearch}>
+          <label className="sr-only" htmlFor="global-course-search">Search all courses</label>
+          <input id="global-course-search" type="search" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search courses and topics" />
+          <button type="submit" aria-label="Search courses">⌕</button>
+        </form>
         <nav className="desktop-only ml-auto flex items-center gap-1" aria-label="Main">
           {publicLinks.map((link) => (
             <Link key={link.href} href={link.href} className="nav-link" aria-current={pathname === link.href ? "page" : undefined}>
@@ -130,6 +137,11 @@ export function Header() {
             Close
           </button>
         </div>
+        <form className="header-search mobile-search mb-3" role="search" onSubmit={submitSearch}>
+          <label className="sr-only" htmlFor="mobile-global-course-search">Search all courses</label>
+          <input id="mobile-global-course-search" type="search" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search courses and topics" />
+          <button type="submit">Search</button>
+        </form>
         <nav className="grid" aria-label="Mobile">
           {publicLinks.map((link) => (
             <Link key={link.href} href={link.href} className="nav-link" onClick={() => setMenuPath(null)}>
