@@ -254,7 +254,7 @@ export async function loadSnapshot() {
   const scopedPayments = instructor && !staff ? payments.filter((row) => ownCourseSlugs.has(String(row.course_slug))) : payments;
   const scopedEnrolments = instructor && !staff ? enrolments.filter((row) => ownCourseSlugs.has(String(row.course_slug)) || row.user_id === userId) : enrolments;
   const enrolByCourse = new Map(scopedEnrolments.filter((row) => row.user_id === userId).map((row) => [String(row.course_slug), iso(row.started_on)]));
-  const viewerCourseAccess = new Set(enrolments.filter((row) => row.user_id === userId && row.status !== "refunded").map((row) => String(row.course_slug)));
+  const viewerCourseAccess = new Set(enrolments.filter((row) => row.user_id === userId && (row.status === "active" || row.status === "completed")).map((row) => String(row.course_slug)));
 
   const curricula: Record<
     string,
