@@ -153,6 +153,30 @@ export function Builder({ slug }: { slug: string }) {
                         <button className="btn btn-secondary" type="submit">Save lab guide</button>
                       </form>
                     </details>
+                    <details className="sm:col-span-2">
+                      <summary className="cursor-pointer py-2 font-semibold">Lesson documents and downloads</summary>
+                      {lesson.resources.length ? <ul className="bullets">{lesson.resources.map((resource) => <li key={resource.id}><a href={"/api/lesson-resources/" + resource.id}>{resource.title} · {resource.fileName}</a></li>)}</ul> : <p className="hint">No documents uploaded for this lesson.</p>}
+                      <form className="card stack" onSubmit={async (event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        const input = event.currentTarget.elements.namedItem("resourceFile");
+                        const file = input instanceof HTMLInputElement ? input.files?.[0] : undefined;
+                        if (!file) { setNote("Choose a document first."); return; }
+                        const result = await demo.uploadLessonResource(lesson.id, file, String(data.get("resourceTitle") ?? ""));
+                        setNote(result.ok ? "Lesson document uploaded." : result.error);
+                      }}>
+                        <label className="field">
+                          <span>Document title</span>
+                          <input name="resourceTitle" placeholder="e.g. Lab worksheet or lesson notes" />
+                        </label>
+                        <label className="field">
+                          <span>Document file</span>
+                          <input name="resourceFile" type="file" accept=".pdf,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx" />
+                        </label>
+                        <p className="hint">PDF, Word, PowerPoint, Excel or text · up to 10 MB.</p>
+                        <button className="btn btn-secondary" type="submit">Upload document</button>
+                      </form>
+                    </details>
                   </li>
                 ))}
                 {demo.extras
