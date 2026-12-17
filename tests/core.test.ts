@@ -24,6 +24,7 @@ import {
   revokeCertificate,
   submitAssignmentWork,
   submitQuizAttempt,
+  updateProfile,
   verifyEmailToken,
 } from "../src/server/domain.ts";
 
@@ -203,6 +204,58 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
   }
 });
 
+
+test("approved instructors register verified Flutterwave settlement subaccounts", async () => {
+  await fresh();
+  const originalFetch = globalThis.fetch;
+  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_MARKETPLACE_APPROVED = "true";
+  try {
+    const account = await registerAccount({
+      name: "Direct Settlement Instructor", email: "direct-instructor@example.com", password: "Instructor123",
+      consent: true, dateOfBirth: "1990-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.60",
+    });
+    await verifyEmailToken(new URL(account.verifyUrl!).searchParams.get("token")!);
+    const rows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'direct-instructor@example.com'"));
+    const instructorId = rows[0]!.id;
+    await asActor(service, () => sql("update users set role = 'instructor' where id = $1", [instructorId]));
+    let createdPayload: Record<string, unknown> = {};
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v3/banks/NG")) {
+        return new Response(JSON.stringify({ status: "success", data: [{ id: 191, code: "044", name: "Access Bank", has_branches: false }] }), { status: 200 });
+      }
+      if (url.endsWith("/v3/accounts/resolve")) {
+        return new Response(JSON.stringify({ status: "success", data: { account_name: "Direct Settlement Instructor", account_number: "0123456789" } }), { status: 200 });
+      }
+      if (url.endsWith("/v3/subaccounts")) {
+        createdPayload = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(JSON.stringify({ status: "success", data: { subaccount_id: "RS_DIRECT_TEST" } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "error", message: "Unexpected request" }), { status: 404 });
+    };
+    const result = await updateProfile(instructorId, {
+      name: "Direct Settlement Instructor", location: "Lagos", bio: "", portfolioPublic: false,
+      payoutBankCode: "044", payoutAccountNumber: "0123456789", payoutBranchCode: "", payoutMobile: "08012345678",
+    });
+    assert.equal(result.payoutAccountVerified, true);
+    assert.equal(result.payoutSubaccountReady, true);
+    assert.equal(createdPayload.country, "NG");
+    assert.equal(createdPayload.split_type, "percentage");
+    assert.equal(createdPayload.split_value, 0.3);
+    assert.equal(createdPayload.business_mobile, "08012345678");
+    const saved = await asActor(service, () => sql<{ flutterwave_subaccount_id: string; payout_mobile: string }>(
+      "select flutterwave_subaccount_id, payout_mobile from users where id = $1",
+      [instructorId],
+    ));
+    assert.equal(saved[0]!.flutterwave_subaccount_id, "RS_DIRECT_TEST");
+    assert.equal(saved[0]!.payout_mobile, "08012345678");
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.FLW_SECRET_KEY;
+    delete process.env.FLW_MARKETPLACE_APPROVED;
+  }
+});
 
 test("Flutterwave instructor payout waits for admin approval and records transfer completion", async () => {
   await fresh();
