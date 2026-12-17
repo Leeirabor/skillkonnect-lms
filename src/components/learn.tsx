@@ -1,6 +1,6 @@
 "use client";
 
-import { BulletList, CohortBanner, Locked, Progress } from "@/components/bits";
+import { BulletList, Locked, Progress } from "@/components/bits";
 import { useDemo } from "@/lib/demo-store";
 import { lateRule, refunds, videoNote } from "@/lib/copy";
 import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } from "@/lib/format";
