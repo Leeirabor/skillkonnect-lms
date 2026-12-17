@@ -16,6 +16,7 @@ import {
   guardianPayRequestAction,
   labGuideAction,
   lessonAction,
+  lessonResourceAction,
   moduleTitleAction,
   logoutAction,
   passwordAction,
@@ -93,6 +94,10 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     uploadCourseImage: async (slug: string, file: File) => {
       const form = new FormData(); form.set("file", file);
       const result = await courseImageAction(slug, form); if (result.ok) refresh(); return result;
+    },
+    uploadLessonResource: async (lessonId: string, file: File, title: string) => {
+      const form = new FormData(); form.set("file", file); form.set("title", title);
+      const result = await lessonResourceAction(lessonId, form); if (result.ok) refresh(); return result;
     },
     uploadVideo: async (lessonId: string, file: File) => {
       const form = new FormData();
