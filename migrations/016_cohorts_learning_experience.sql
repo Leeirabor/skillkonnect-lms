@@ -19,7 +19,6 @@ create table if not exists cohorts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (ends_at > starts_at),
-  check (enrolment_closes_at <= starts_at)
 );
 create index if not exists cohorts_course_status_idx on cohorts(course_slug,status,starts_at);
 create index if not exists cohorts_instructor_idx on cohorts(instructor_id);
