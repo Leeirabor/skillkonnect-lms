@@ -123,6 +123,7 @@ export function CourseHome({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
   const access = useAccess(slug);
+  const [completionMessage, setCompletionMessage] = useState("");
   if (!course) return <Missing />;
   const progress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
@@ -158,7 +159,8 @@ export function CourseHome({ slug }: { slug: string }) {
           const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
           return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : "Not submitted yet"}.</p>;
         })}
-        {certificate ? <Link className="btn btn-primary self-start" href="/student">Complete course · View certificate</Link> : null}
+        {certificate ? <Link className="btn btn-primary self-start" href="/student">View certificate</Link> : progress === 100 ? <button type="button" className="btn btn-primary self-start" onClick={async () => { const result = await demo.completeCourse(slug); setCompletionMessage(result.ok ? "Course completed. Your certificate is available in your learner dashboard." : result.error); }}>Complete course</button> : null}
+        {completionMessage ? <p className="text-sm" role="status">{completionMessage}</p> : null}
       </section> : null}
       <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 (${course.ratingCount} verified ratings)` : "No course ratings yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
       {next ? (
