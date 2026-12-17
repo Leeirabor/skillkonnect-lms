@@ -4,6 +4,7 @@ import { BulletList, PriceNote } from "@/components/bits";
 import { refunds } from "@/lib/copy";
 import { useDemo } from "@/lib/demo-store";
 import { naira } from "@/lib/format";
+import { rememberRecentCourse } from "@/lib/recent-courses";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -11,12 +12,7 @@ export function CourseView({ slug }: { slug: string }) {
   const demo = useDemo();
   const course = demo.getCourse(slug);
   useEffect(() => {
-    if (!course || course.status !== "published") return;
-    try {
-      const stored = JSON.parse(window.localStorage.getItem("sk_recent_courses") ?? "[]") as unknown;
-      const previous = Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : [];
-      window.localStorage.setItem("sk_recent_courses", JSON.stringify([slug, ...previous.filter((item) => item !== slug)].slice(0, 8)));
-    } catch { /* Browsing history is optional when browser storage is unavailable. */ }
+    if (course?.status === "published") rememberRecentCourse(slug);
   }, [slug, course?.status]);
   const [message, setMessage] = useState("");
 
