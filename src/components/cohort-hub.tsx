@@ -1,0 +1,58 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { formatDate, formatWhen } from "@/lib/format";
+import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction } from "@/server/cohort-actions";
+
+type Cohort = {
+  id:string; name:string; courseSlug:string; courseTitle:string; description:string; status:string;
+  startsAt:string; endsAt:string; closesAt:string; capacity:number; learnerCount:number;
+  instructorId:string; instructorName:string; timezone:string;
+  schedule:{day:string;time:string;durationMinutes:number}[]; sessionCount:number; joined:boolean;
+};
+type Staff = {id:string;name:string;role:string};
+export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;notes:string}[]};staff?:Staff[]}) {
+  const [busy,start]=useTransition();
+  const [message,setMessage]=useState("");
+  const [instructors,setInstructors]=useState<Record<string,string>>({});
+  const [managers,setManagers]=useState<Record<string,string>>({});
+  const admin=["admin","course_manager"].includes(data.role);
+  async function update(id:string,status:string){start(async()=>{const r=await updateCohortStatusAction(id,status);setMessage(r.ok?"Cohort updated.":r.error||"Update failed.");});}
+  async function join(id:string){start(async()=>{const r=await joinCohortAction(id);setMessage(r.ok?"You have joined the cohort.":r.error||"Could not join.");});}
+  async function assign(id:string){start(async()=>{const r=await assignCohortStaffAction(id,instructors[id]||"",managers[id]||"");setMessage(r.ok?"Cohort staff saved.":r.error||"Could not assign staff.");});}
+  return <div className="stack">
+    {message?<p className="notice" role="status">{message}</p>:null}
+    <div className="grid gap-3 sm:grid-cols-2">
+      <article className="card"><p className="hint">Programmes</p><p className="font-display text-3xl">{data.cohorts.length}</p></article>
+      <article className="card"><p className="hint">Scheduled live sessions</p><p className="font-display text-3xl">{data.sessions.length}</p></article>
+    </div>
+    <section className="stack">
+      <h2 className="text-xl">Available cohorts</h2>
+      {data.cohorts.map(c=><article key={c.id} className="card stack">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg">{c.name}</h3><span className="badge badge-outline capitalize">{c.status}</span></div>
+        <p>{c.courseTitle}</p><p className="hint">{c.description}</p>
+        <div className="grid gap-2 text-sm sm:grid-cols-2">
+          <p>Starts: {formatDate(c.startsAt)}</p><p>Ends: {formatDate(c.endsAt)}</p>
+          <p>Enrolled: {c.learnerCount}/{c.capacity}</p><p>Instructor: {c.instructorName||"Awaiting assignment"}</p>
+          <p>Timezone: {c.timezone}</p><p>Sessions planned: {c.sessionCount}</p>
+        </div>
+        <div><p className="font-semibold text-sm">Weekly schedule</p><ul className="list-disc pl-5 text-sm">{c.schedule.map((s,i)=><li key={i}>{s.day} · {s.time} WAT · {s.durationMinutes} minutes</li>)}</ul></div>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn btn-secondary" href={`/courses/${c.courseSlug}`}>View course</Link>
+          {data.role==="student"&&!c.joined&&c.status==="active"?<button className="btn btn-primary" disabled={busy} onClick={()=>join(c.id)}>Join cohort</button>:null}
+          {c.joined?<span className="badge badge-free">Joined</span>:null}
+          {admin?<><button className="btn btn-secondary" disabled={busy} onClick={()=>update(c.id,c.status==="active"?"paused":"active")}>{c.status==="active"?"Pause":"Activate"}</button><button className="btn btn-secondary" disabled={busy} onClick={()=>update(c.id,"completed")}>Mark completed</button></>:null}
+        </div>
+        {data.role==="admin"?<div className="grid gap-2 sm:grid-cols-3">
+          <label className="field"><span>Instructor</span><select value={instructors[c.id]??c.instructorId} onChange={e=>setInstructors(v=>({...v,[c.id]:e.target.value}))}><option value="">Unassigned</option>{staff.filter(s=>s.role==="instructor").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label className="field"><span>Cohort manager</span><select value={managers[c.id]??""} onChange={e=>setManagers(v=>({...v,[c.id]:e.target.value}))}><option value="">Unassigned</option>{staff.filter(s=>s.role==="course_manager"||s.role==="admin").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <button className="btn btn-secondary self-end" disabled={busy} onClick={()=>assign(c.id)}>Save staff</button>
+        </div>:null}
+      </article>)}
+    </section>
+    <section className="stack"><h2 className="text-xl">Upcoming sessions</h2>
+      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
+    </section>
+  </div>;
+}
