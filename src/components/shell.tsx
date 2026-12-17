@@ -67,6 +67,7 @@ function ProfileAvatar({ url, initials }: { url: string | null; initials: string
 
 export function Header() {
   const pathname = usePathname();
+  const router = useRouter();
   const demo = useDemo();
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState("");
