@@ -22,6 +22,18 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
     const simulated = demo.paymentsMode === "simulated";
   const waiting = demo.viewer.gate === "pending";
 
+  if (!demo.signedIn) {
+    const destination = isSub ? "/checkout?kind=subscription" : `/checkout?kind=course&slug=${encodeURIComponent(slug ?? "")}`;
+    return (
+      <div className="wrap py-8 stack">
+        <h1 className="text-3xl">Sign in to continue</h1>
+        <p>Please sign in or create an account before purchasing.</p>
+        <Link className="btn btn-primary" href={`/login?next=${encodeURIComponent(destination)}`}>Sign in</Link>
+        <Link className="btn btn-secondary" href="/signup">Create account</Link>
+      </div>
+    );
+  }
+
   if (!isSub && !course) {
     return (
       <div className="wrap py-8 stack">
