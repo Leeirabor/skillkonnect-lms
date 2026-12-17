@@ -58,10 +58,10 @@ export function CourseView({ slug }: { slug: string }) {
           <div className="flex flex-wrap gap-2">
             {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
             {course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
-            {course.owner === "leenkonnect" ? <span className="badge badge-muted">Leenkonnect</span> : <span className="badge badge-outline">Outside instructor</span>}
+            {course.owner === "leenkonnect" ? <span className="badge badge-muted">Leenkonnect</span> : <span className="badge badge-outline">Instructor</span>}
           </div>
           <h1 className="text-3xl sm:text-4xl">{course.title}</h1>
-          <p className="lede">{course.description}</p>
+          <p className="lede">{course.summary}</p>
           <p className="text-sm font-semibold">
             {course.level} · {course.duration} · {course.category} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
           </p>
