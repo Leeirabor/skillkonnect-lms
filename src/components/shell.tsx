@@ -244,6 +244,7 @@ export function Workspace({
       : role === "support_officer"
         ? [
             ["/support", "Support requests"],
+            ["/notifications", "Notifications"],
             ["/profile", "Profile"],
           ]
         : role === "course_manager"
