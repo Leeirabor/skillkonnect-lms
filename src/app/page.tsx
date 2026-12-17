@@ -17,7 +17,7 @@ export default function HomePage() {
       <section className="wrap py-10">
         <div className="mb-5 flex items-center justify-between gap-3">
           <h2 className="text-2xl font-bold">Explore courses</h2>
-          <Link className="font-semibold text-link" href="/catalogue">View all</Link>
+          <div className="flex gap-3"><Link className="font-semibold text-link" href="/career-paths">Career paths</Link><Link className="font-semibold text-link" href="/catalogue">View all</Link></div>
         </div>
         <div className="grid-cards cols-5">
           {published.slice(0, 8).map((course) => (
