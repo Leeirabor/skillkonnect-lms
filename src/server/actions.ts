@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
+import { registerGoogleAccount } from "@/server/google-registration";
 import { AppError, addAssignmentTask, addAssignmentTasks, addQuizQuestions, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachProfileImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
@@ -60,6 +61,26 @@ export async function signupAction(input: {
   }
 }
 
+export async function googleSignupCompleteAction(input: {
+  name: string;
+  dateOfBirth: string;
+  consent: boolean;
+  guardian?: { name: string; email: string; phone: string; relationship: string; consent: boolean };
+}) {
+  try {
+    const jar = await cookies();
+    const pending = jar.get("sk_google_signup")?.value ?? "";
+    if (!pending) throw new AppError("Your Google sign-up session expired. Start again.");
+    const identity = JSON.parse(Buffer.from(pending, "base64url").toString("utf8")) as { email?: string; sub?: string };
+    if (!identity.email || !identity.sub) throw new AppError("Your Google sign-up session is invalid. Start again.");
+    const token = await registerGoogleAccount({
+      email: identity.email, googleSubject: identity.sub, ...input, origin: await origin(), ip: await ip(), userAgent: await userAgent(),
+    });
+    jar.delete("sk_google_signup");
+    await remember(token);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
 export async function loginAction(input: { email: string; password: string }) {
   try {
     const token = await loginAccount({ ...input, ip: await ip() });
