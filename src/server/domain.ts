@@ -7,7 +7,7 @@ import { initializeFlutterwave, paymentsMode, refundPaystack, splitAmount, verif
 import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBranches, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
-import { playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
+import { imageUrl, playbackUrl, uploadImage, uploadVideo, videoConfigured, type VideoQuality } from "@/server/video";
 
 const service = { id: "", role: "service" };
 
@@ -18,6 +18,7 @@ type UserRow = {
   email: string;
   password_hash: string;
   google_sub?: string | null;
+  profile_image_public_id?: string | null;
   name: string;
   role: string;
   status: string;
@@ -714,6 +715,13 @@ export async function attachLessonVideo(actorId: string, lessonId: string, file:
   await asActor(service, () => sql("update lessons set video_public_id = $2, video_provider = $3, video_minutes = coalesce(video_minutes, 10), kind = 'video' where id = $1", [lessonId, stored.publicId, stored.provider]));
 }
 
+export async function attachProfileImage(actorId: string, file: Buffer) {
+  if (file.byteLength < 1 || file.byteLength > 5 * 1024 * 1024) throw new AppError("Profile images must be 5 MB or smaller.");
+  const publicId = await uploadImage(file);
+  await asActor(service, () => sql("update users set profile_image_public_id = $2 where id = $1", [actorId, publicId]));
+  return imageUrl(publicId);
+}
+
 export async function attachCourseImage(actorId: string, slug: string, file: Buffer) {
   await assertCanEdit(actorId, slug);
   const publicId = await uploadImage(file);
@@ -792,21 +800,41 @@ export async function createCourseQuiz(actorId: string, slug: string, title: str
   return id;
 }
 
-export async function addQuizQuestion(actorId: string, quizId: string, input: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[] }) {
-  if (input.prompt.trim().length < 5) throw new AppError("Write the question.");
+type QuizQuestionInput = { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string };
+
+function normalizeQuizQuestion(input: QuizQuestionInput): Omit<QuizQuestion, "id"> {
+  const prompt = input.prompt.trim();
+  if (prompt.length < 5 || prompt.length > 1000) throw new AppError("Questions must be between 5 and 1,000 characters.");
+  if (input.kind !== "multiple_choice" && input.kind !== "true_false") throw new AppError("Choose a valid question type.");
+  const choices = input.choices.map((choice) => ({ id: String(choice.id).trim(), text: String(choice.text).trim() }));
+  if (input.kind === "true_false") {
+    if (choices.length !== 2 || !choices.some((choice) => choice.id === "true" && choice.text.toLowerCase() === "true") || !choices.some((choice) => choice.id === "false" && choice.text.toLowerCase() === "false")) throw new AppError("True/False questions must have True and False options.");
+  } else if (choices.length < 2 || choices.length > 6 || choices.some((choice) => !choice.id || !choice.text) || new Set(choices.map((choice) => choice.id)).size !== choices.length) {
+    throw new AppError("Multiple-choice questions need 2–6 distinct, non-empty options.");
+  }
+  if (!choices.some((choice) => choice.id === input.correctId)) throw new AppError("Select the correct answer from the options.");
+  return { kind: input.kind, prompt, choices, correctId: input.correctId, explanation: (input.explanation ?? "").trim().slice(0, 2000) };
+}
+
+export async function addQuizQuestion(actorId: string, quizId: string, input: QuizQuestionInput) {
   const quizzes = await asActor(service, () => sql<{ id: string; course_slug: string; questions: unknown }>("select id, course_slug, questions from quizzes where id = $1", [quizId]));
   if (!quizzes[0]) throw new AppError("Quiz not found.");
   await assertCanEdit(actorId, quizzes[0].course_slug);
   const questions = parseJson<QuizQuestion[]>(quizzes[0].questions, []);
-  questions.push({
-    id: nid(),
-    kind: input.kind,
-    prompt: input.prompt.trim(),
-    choices: input.choices,
-    correctId: input.correctId,
-    explanation: "Added by the instructor.",
-  });
-  await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizzes[0].id, JSON.stringify(questions)]));
+  questions.push({ id: nid(), ...normalizeQuizQuestion(input) });
+  await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizId, JSON.stringify(questions)]));
+}
+
+export async function addQuizQuestions(actorId: string, quizId: string, inputs: QuizQuestionInput[]) {
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 300) throw new AppError("Import between 1 and 300 questions at a time.");
+  const quizzes = await asActor(service, () => sql<{ id: string; course_slug: string; questions: unknown }>("select id, course_slug, questions from quizzes where id = $1", [quizId]));
+  if (!quizzes[0]) throw new AppError("Quiz not found.");
+  await assertCanEdit(actorId, quizzes[0].course_slug);
+  const clean = inputs.map((input) => ({ id: nid(), ...normalizeQuizQuestion(input) }));
+  const questions = parseJson<QuizQuestion[]>(quizzes[0].questions, []);
+  questions.push(...clean);
+  await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizId, JSON.stringify(questions)]));
+  return clean.length;
 }
 
 export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
@@ -827,6 +855,31 @@ export async function addAssignmentTask(actorId: string, slug: string, title: st
       [nid(), slug, moduleId ?? null, kind, title.trim(), JSON.stringify(lines), dueDays],
     ),
   );
+}
+
+export async function addAssignmentTasks(actorId: string, slug: string, inputs: { title: string; instructions: string; dueDays: number; moduleId?: string; kind: "assignment" | "lab" | "capstone" }[]) {
+  if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 100) throw new AppError("Import between 1 and 100 practical tasks at a time.");
+  await assertCanEdit(actorId, slug);
+  const modules = await asActor(service, () => sql<{ id: string }>("select id from modules where course_slug = $1", [slug]));
+  const moduleIds = new Set(modules.map((module) => module.id));
+  const rows = inputs.map((input) => {
+    const title = input.title.trim();
+    const lines = input.instructions.split("\n").map((line) => line.trim()).filter(Boolean);
+    if (title.length < 3 || title.length > 160) throw new AppError("Each task title must be between 3 and 160 characters.");
+    if (!["assignment", "lab", "capstone"].includes(input.kind)) throw new AppError("Choose assignment, lab or capstone for every imported task.");
+    if (input.kind !== "capstone" && (!input.moduleId || !moduleIds.has(input.moduleId))) throw new AppError("Every assignment and lab must reference a module in this course.");
+    if (input.moduleId && !moduleIds.has(input.moduleId)) throw new AppError("An imported task references a module outside this course.");
+    if (!Number.isInteger(input.dueDays) || input.dueDays < 1 || input.dueDays > 365) throw new AppError("Due days must be between 1 and 365.");
+    if (!lines.length) throw new AppError("Every task needs practical instructions.");
+    return { id: nid(), module_id: input.moduleId ?? null, kind: input.kind, title, instructions: lines, due_days: input.dueDays };
+  });
+  await asActor(service, () => sql(
+    `insert into assignments (id, course_slug, module_id, kind, title, objective, instructions, due_days)
+     select x.id, $1, x.module_id, x.kind, x.title, x.title, x.instructions, x.due_days
+     from jsonb_to_recordset($2::jsonb) as x(id text, module_id text, kind text, title text, instructions jsonb, due_days integer)`,
+    [slug, JSON.stringify(rows)],
+  ));
+  return rows.length;
 }
 
 export async function setCourseStatus(actorId: string, slug: string, status: string) {

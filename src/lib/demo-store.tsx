@@ -32,6 +32,9 @@ import {
   flutterwaveBranchesAction,
   reconcilePayoutAction,
   questionAction,
+  bulkQuestionsAction,
+  bulkAssignmentsAction,
+  profileImageAction,
   revokeCertificateAction,
   revokeConsentAction,
   quizAction,
@@ -93,6 +96,10 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     renameModule: (slug: string, moduleId: string, title: string) => run(moduleTitleAction(slug, moduleId, title)),
     createModule: (slug: string, title: string, week: number) => run(createModuleAction(slug, title, week)),
     saveLabGuide: (lessonId: string, title: string, steps: string) => run(labGuideAction(lessonId, title, steps)),
+    uploadProfileImage: async (file: File) => {
+      const form = new FormData(); form.set("file", file);
+      const result = await profileImageAction(form); if (result.ok) refresh(); return result;
+    },
     uploadCourseImage: async (slug: string, file: File) => {
       const form = new FormData(); form.set("file", file);
       const result = await courseImageAction(slug, form); if (result.ok) refresh(); return result;
@@ -110,7 +117,9 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     },
     playback: (lessonId: string, quality: "480" | "720") => playbackAction(lessonId, quality),
     createQuiz: (slug: string, title: string, passMark: number, lessonId?: string) => run(createQuizAction(slug, title, passMark, lessonId)),
-    addQuestion: (quizId: string, prompt: string, kind: "multiple_choice" | "true_false") => run(questionAction(quizId, prompt, kind)),
+    addQuestion: (quizId: string, question: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string }) => run(questionAction(quizId, question)),
+    importQuestions: (quizId: string, questions: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string }[]) => run(bulkQuestionsAction(quizId, questions)),
+    importTasks: (slug: string, tasks: { title: string; instructions: string; dueDays: number; moduleId?: string; kind: "assignment" | "lab" | "capstone" }[]) => run(bulkAssignmentsAction(slug, tasks)),
     addTask: (slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") => run(taskAction(slug, title, instructions, dueDays, moduleId, kind)),
     setCourseStatus: (slug: string, status: string) => run(statusAction(slug, status)),
     addApplication: (areas: string, outline: string, termsAccepted: boolean) => run(applyAction(areas, outline, termsAccepted)),

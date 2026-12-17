@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addAssignmentTasks, addQuizQuestions, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachProfileImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -291,18 +291,19 @@ export async function createQuizAction(slug: string, title: string, passMark: nu
   } catch (error) { return fail(error); }
 }
 
-export async function questionAction(quizId: string, prompt: string, kind: "multiple_choice" | "true_false") {
-  try {
-    await addQuizQuestion((await viewer()).id, quizId, {
-      prompt,
-      kind,
-      correctId: kind === "true_false" ? "true" : "a",
-      choices: kind === "true_false" ? [{ id: "true", text: "True" }, { id: "false", text: "False" }] : [{ id: "a", text: "Option A" }, { id: "b", text: "Option B" }, { id: "c", text: "Option C" }],
-    });
-    return { ok: true as const };
-  } catch (error) {
-    return fail(error);
-  }
+export async function questionAction(quizId: string, question: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string }) {
+  try { await addQuizQuestion((await viewer()).id, quizId, question); return { ok: true as const }; }
+  catch (error) { return fail(error); }
+}
+
+export async function bulkQuestionsAction(quizId: string, questions: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[]; explanation?: string }[]) {
+  try { const count = await addQuizQuestions((await viewer()).id, quizId, questions); return { ok: true as const, count }; }
+  catch (error) { return fail(error); }
+}
+
+export async function bulkAssignmentsAction(slug: string, tasks: { title: string; instructions: string; dueDays: number; moduleId?: string; kind: "assignment" | "lab" | "capstone" }[]) {
+  try { const count = await addAssignmentTasks((await viewer()).id, slug, tasks); return { ok: true as const, count }; }
+  catch (error) { return fail(error); }
 }
 
 export async function taskAction(slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
@@ -395,6 +396,16 @@ export async function profileAction(input: { name: string; location: string; bio
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function profileImageAction(form: FormData) {
+  try {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "Choose a profile image." };
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return { ok: false as const, error: "Use a JPG, PNG or WebP image." };
+    const avatarUrl = await attachProfileImage((await viewer()).id, Buffer.from(await file.arrayBuffer()));
+    return { ok: true as const, avatarUrl };
+  } catch (error) { return fail(error); }
 }
 
 export async function passwordAction(current: string, next: string) {

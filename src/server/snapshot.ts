@@ -43,6 +43,8 @@ export async function loadSnapshot() {
     return course.status === "published";
   });
   const slugs = visibleCourses.map((course) => String(course.slug));
+  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
+  const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
   const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
   const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
   const resourceRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : [];
@@ -297,6 +299,7 @@ export async function loadSnapshot() {
     boundaries: json<string[]>(course.boundaries, []),
     completion: json<string[]>(course.completion, []),
     imageUrl: imageUrl(String(course.image_public_id ?? "")),
+    enrolledCount: enrolmentCountByCourse.get(String(course.slug)) ?? 0,
   }));
 
   const quizMap: Record<string, { quizId: string; answers: Record<string, string>; correct: number; total: number; scorePercent: number; passed: boolean; at: string; best: number; remaining: number; lockedUntil: string | null }> = {};
@@ -388,6 +391,7 @@ export async function loadSnapshot() {
     profile: {
       name: user?.name ?? "",
       email: user?.email ?? "",
+      avatarUrl: imageUrl(String(user?.profile_image_public_id ?? "")),
       location: user?.location ?? "",
       bio: user?.bio ?? "",
       slug: user?.public_slug ?? "",

@@ -99,7 +99,7 @@ export function Catalogue() {
                 </h2>
                 <p>{course.summary}</p>
                 <p className="text-sm text-muted">
-                  {course.level} · {course.duration}
+                  {course.level} · {course.duration} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
                   {course.instructorName ? ` · ${course.instructorName}` : ""}
                 </p>
                 <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>

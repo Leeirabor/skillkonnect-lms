@@ -332,6 +332,19 @@ export function Profile() {
   const [nextPassword, setNextPassword] = useState("");
   return (
     <Workspace title="Profile" lede="Your name is shown on certificates. Your email is the watermark on lesson video.">
+      <section className="card stack max-w-xl">
+        <div className="flex items-center gap-4">
+          {profile.avatarUrl ? <img src={profile.avatarUrl} alt="Profile" className="h-20 w-20 rounded-full object-cover" /> : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-surface text-2xl font-semibold">{profile.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "U"}</div>}
+          <div><h2>Profile photo</h2><p className="hint">JPG, PNG or WebP · maximum 5 MB</p></div>
+        </div>
+        <label className="field"><span>Upload a new photo</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={async (event) => {
+          const file = event.target.files?.[0]; if (!file) return;
+          const result = await demo.uploadProfileImage(file);
+          setSaved(result.ok ? "Profile photo updated." : result.error);
+          if (result.ok && result.avatarUrl) setProfile({ ...profile, avatarUrl: result.avatarUrl });
+          event.currentTarget.value = "";
+        }} /></label>
+      </section>
       <form
         className="card stack max-w-xl"
         onSubmit={async (event) => {
