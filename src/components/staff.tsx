@@ -481,29 +481,123 @@ export function CertificateAdmin() {
 
 export function SupportAdmin() {
   const demo = useDemo();
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "waiting" | "resolved">("open");
+  const [message, setMessage] = useState("");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const openCount = demo.support.filter((item) => item.status === "open").length;
+  const waitingCount = demo.support.filter((item) => item.status === "waiting").length;
+  const resolvedCount = demo.support.filter((item) => item.status === "resolved").length;
+  const filteredRequests = [...demo.support]
+    .filter((item) => statusFilter === "all" || item.status === statusFilter)
+    .filter((item) => {
+      const user = demo.users.find((entry) => entry.id === item.studentId);
+      const haystack = [item.id, item.topic, item.body, demo.names[item.studentId] ?? "", user?.email ?? ""].join(" ").toLowerCase();
+      return haystack.includes(query.trim().toLowerCase());
+    })
+    .sort((a, b) => new Date(b.openedOn).getTime() - new Date(a.openedOn).getTime());
+
+  async function updateStatus(id: string, status: "open" | "waiting" | "resolved") {
+    setUpdatingId(id);
+    setMessage("");
+    try {
+      const result = await demo.setSupport(id, status);
+      setMessage(result.ok ? "Request status updated." : result.error);
+    } catch {
+      setMessage("We could not update this request. Please try again.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   return (
-    <Workspace title="Support requests" lede="Open requests from learners.">
-      <ul className="stack">
-        {demo.support.map((item) => (
-          <li key={item.id} className="card stack">
-            <div className="flex flex-wrap gap-2">
-              <StatusBadge status={item.status} />
-              <span className="badge badge-muted">{item.topic}</span>
+    <Workspace title="Support desk" lede="Find learner requests, track their status and keep the queue moving.">
+      <div className="stack">
+        <section className="grid gap-3 sm:grid-cols-3" aria-label="Support queue summary">
+          <button type="button" className={`card stack text-left ${statusFilter === "open" ? "border-2 border-[var(--brand)]" : ""}`} onClick={() => setStatusFilter("open")} aria-pressed={statusFilter === "open"}>
+            <span className="hint">Open requests</span>
+            <strong className="font-display text-3xl">{openCount}</strong>
+            <span className="text-sm font-semibold">Needs attention</span>
+          </button>
+          <button type="button" className={`card stack text-left ${statusFilter === "waiting" ? "border-2 border-[var(--brand)]" : ""}`} onClick={() => setStatusFilter("waiting")} aria-pressed={statusFilter === "waiting"}>
+            <span className="hint">Waiting</span>
+            <strong className="font-display text-3xl">{waitingCount}</strong>
+            <span className="text-sm font-semibold">Awaiting a response</span>
+          </button>
+          <button type="button" className={`card stack text-left ${statusFilter === "resolved" ? "border-2 border-[var(--brand)]" : ""}`} onClick={() => setStatusFilter("resolved")} aria-pressed={statusFilter === "resolved"}>
+            <span className="hint">Resolved</span>
+            <strong className="font-display text-3xl">{resolvedCount}</strong>
+            <span className="text-sm font-semibold">Completed requests</span>
+          </button>
+        </section>
+        <section className="card stack">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2>Request queue</h2>
+              <p className="hint">{filteredRequests.length} of {demo.support.length} requests</p>
             </div>
-            <h2>{demo.names[item.studentId] ?? "Learner"}</h2>
-            <p>{item.body}</p>
-            <p className="hint">{formatDate(item.openedOn)}</p>
-            <label className="field max-w-xs">
-              <span>Status</span>
-              <select value={item.status} onChange={(event) => demo.setSupport(item.id, event.target.value as "open" | "waiting" | "resolved")}>
+            <label className="field min-w-0 flex-1 sm:max-w-sm">
+              <span>Search requests</span>
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, email, topic or request…" />
+            </label>
+            <label className="field w-full sm:w-44">
+              <span>Filter by status</span>
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}>
                 <option value="open">Open</option>
                 <option value="waiting">Waiting</option>
                 <option value="resolved">Resolved</option>
+                <option value="all">All requests</option>
               </select>
             </label>
-          </li>
-        ))}
-      </ul>
+          </div>
+          {message ? <p role="status" className="notice">{message}</p> : null}
+          {filteredRequests.length === 0 ? (
+            <div className="rounded-xl border border-dashed p-6 text-center">
+              <h3>No matching requests</h3>
+              <p className="hint">Try another search or status filter.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => { setQuery(""); setStatusFilter("all"); }}>Clear filters</button>
+            </div>
+          ) : (
+            <ul className="stack">
+              {filteredRequests.map((item) => {
+                const user = demo.users.find((entry) => entry.id === item.studentId);
+                return (
+                  <li key={item.id} className="rounded-xl border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={item.status} />
+                        <span className="badge badge-muted">{item.topic}</span>
+                        <span className="hint">{item.id}</span>
+                      </div>
+                      <time className="hint" dateTime={item.openedOn}>{formatWhen(item.openedOn)}</time>
+                    </div>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                      <div className="min-w-0">
+                        <h3>{demo.names[item.studentId] ?? "Learner"}</h3>
+                        {user?.email ? <a className="text-sm" href={`mailto:${user.email}`}>{user.email}</a> : null}
+                        <p className="mt-2 whitespace-pre-wrap">{item.body}</p>
+                      </div>
+                      <label className="field">
+                        <span>Request status</span>
+                        <select
+                          value={item.status}
+                          disabled={updatingId === item.id}
+                          onChange={(event) => updateStatus(item.id, event.target.value as "open" | "waiting" | "resolved")}
+                        >
+                          <option value="open">Open</option>
+                          <option value="waiting">Waiting</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
+                        {updatingId === item.id ? <span className="hint">Saving…</span> : null}
+                      </label>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
     </Workspace>
   );
 }
