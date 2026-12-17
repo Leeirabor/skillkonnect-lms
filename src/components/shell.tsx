@@ -252,7 +252,10 @@ export function Workspace({
             ["/manage/courses", "Course approvals"],
             ["/manage/instructors", "Instructor applications"],
             ["/manage/enrolments", "Enrolments"],
-            ["/manage/cohorts", "Cohorts"],
+            ["/manage/cohorts", "Assigned cohorts"],
+            ["/manage/submissions", "Submissions to grade"],
+            ["/manage/portfolio", "Portfolio reviews"],
+            ["/notifications", "Notifications"],
             ["/profile", "Profile"],
           ]
         : role === "admin"
