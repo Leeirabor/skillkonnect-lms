@@ -133,16 +133,26 @@ export function CourseHome({ slug }: { slug: string }) {
   const courseQuizzes = demo.quizList.filter((item) => item.courseSlug === slug);
   const courseLessons = (demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons);
   const completedLessons = courseLessons.filter((lesson) => demo.completed.includes(lesson.id)).length;
+  const attemptedQuizzes = courseQuizzes.filter((item) => Boolean(demo.quizzes[item.id])).length;
   const passedQuizzes = courseQuizzes.filter((item) => demo.quizzes[item.id]?.passed).length;
   const pendingQuizzes = courseQuizzes.length - passedQuizzes;
+  const submittedAssignments = mine.filter((item) => {
+    const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+    return Boolean(row?.attempts.length);
+  }).length;
+  const passedAssignments = mine.filter((item) => {
+    const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+    const latest = row?.attempts.at(-1);
+    return row?.status === "graded" && typeof latest?.grade === "number" && recordedGrade(latest.grade, latest.penaltyPercent) >= PASS_MARK;
+  }).length;
   const pendingAssignments = mine.filter((item) => {
     const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
-    const latest = row?.attempts[row.attempts.length - 1];
+    const latest = row?.attempts.at(-1);
     return row?.status !== "graded" || latest?.grade == null || recordedGrade(latest.grade, latest.penaltyPercent) < PASS_MARK;
   });
   const lessonsComplete = completedLessons === courseLessons.length;
   const totalRequirements = courseLessons.length + courseQuizzes.length + mine.length;
-  const completedRequirements = completedLessons + passedQuizzes + (mine.length - pendingAssignments.length);
+  const completedRequirements = completedLessons + passedQuizzes + passedAssignments;
   const progress = totalRequirements ? Math.round((completedRequirements / totalRequirements) * 100) : lessonProgress;
   const canCompleteCourse = lessonsComplete && pendingQuizzes === 0 && pendingAssignments.length === 0;
   const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
@@ -161,15 +171,16 @@ export function CourseHome({ slug }: { slug: string }) {
         <h2 className="text-lg font-bold">Course checklist</h2>
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
           <li>{completedLessons === courseLessons.length ? "✓" : "○"} Lessons: {completedLessons}/{courseLessons.length}</li>
-          <li>{courseQuizzes.length ? (pendingQuizzes === 0 ? "✓" : "○") + " Quizzes passed: " + passedQuizzes + "/" + courseQuizzes.length + (pendingQuizzes ? " · " + pendingQuizzes + " left" : "") : "✓ No quizzes required"}</li>
-          <li>{mine.length ? (pendingAssignments.length === 0 ? "✓" : "○") + " Graded tasks: " + (mine.length - pendingAssignments.length) + "/" + mine.length : "✓ No graded tasks required"}</li>
+          <li>{courseQuizzes.length ? (pendingQuizzes === 0 ? "✓" : "○") + " Quizzes attempted: " + attemptedQuizzes + "/" + courseQuizzes.length + " · passed: " + passedQuizzes + "/" + courseQuizzes.length : "✓ No quizzes required"}</li>
+          <li>{mine.length ? (pendingAssignments.length === 0 ? "✓" : "○") + " Assignments submitted: " + submittedAssignments + "/" + mine.length + " · graded and passed: " + passedAssignments + "/" + mine.length : "✓ No graded tasks required"}</li>
         </ul>
         {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
         {pendingAssignments.map((item) => {
           const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
           const latest = row?.attempts[row.attempts.length - 1];
           const score = typeof latest?.grade === "number" ? recordedGrade(latest.grade, latest.penaltyPercent) : null;
-          return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : score !== null ? "Score " + score + "% / " + PASS_MARK + "% — resubmit to complete" : "Not submitted yet"}.</p>;
+          const statusText = row?.status === "submitted" || row?.status === "under_review" ? "Submitted — awaiting review" : row?.status === "revision_requested" ? "Revision requested" : score !== null ? "Score " + score + "% / " + PASS_MARK + "% — resubmit to complete" : "Not submitted yet";
+          return <p key={item.id} className="text-sm text-muted">{item.title}: {statusText}.</p>;
         })}
         {mine.length ? <details className="fold">
           <summary>Grades and instructor feedback</summary>
