@@ -119,7 +119,7 @@ export function CourseQueue() {
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
               </div>
               <h2>{course.title}</h2>
-              <p className="hint">{course.category} · {course.instructorName} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} registered</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
+              <p className="hint">{course.category} · {course.instructorName} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} registered</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" loading="lazy" decoding="async" /> : null}
               <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
@@ -319,8 +319,8 @@ export function TransactionsAdmin() {
           </article>
         ))}
         <section className="card stack">
-          <h2>Instructor payouts</h2>
-          <p className="hint">Eligible balances include completed courses after the 7-day release period. Minimum payout is ₦5,000. Transfer fees are deducted from the instructor share.</p>
+          <h2>Legacy instructor payouts</h2>
+          <p className="hint">This queue is only for instructor earnings from transactions processed before direct checkout splitting. New course purchases are split by Flutterwave at checkout and do not require manual transfers.</p>
           {demo.payoutBalances.length === 0 ? <p>No instructor balances are currently eligible for payout.</p> : null}
           {demo.payoutBalances.map((item) => (
             <article key={item.instructorId} className="border-t pt-3">
