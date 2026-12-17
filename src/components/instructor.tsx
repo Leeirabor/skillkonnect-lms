@@ -629,7 +629,7 @@ export function Earnings() {
   const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
   const nextEligibility = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn).map((item) => item.eligibleOn).sort()[0];
   const eligibleBalance = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn && new Date(item.eligibleOn).getTime() <= Date.now()).reduce((sum, item) => sum + item.amountNaira, 0);
-  const payoutLabel = eligibleBalance >= 5000 ? "Eligible for admin processing" : nextEligibility && new Date(nextEligibility).getTime() <= Date.now() ? "Waiting for the ₦5,000 minimum" : nextEligibility ? formatDate(nextEligibility) : "Not scheduled yet";
+  const payoutLabel = eligibleBalance >= 5000 ? "Eligible for admin processing" : nextEligibility && new Date(nextEligibility).getTime() <= Date.now() ? "Waiting for the ₦5,000 minimum" : nextEligibility ? formatWhen(nextEligibility) : "Not scheduled yet";
   const instructorCourses = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   const instructorRating = instructorCourses[0]?.instructorRating ?? 0;
   const instructorRatingCount = instructorCourses[0]?.instructorRatingCount ?? 0;
