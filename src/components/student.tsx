@@ -370,7 +370,7 @@ export function Profile() {
         </label>
         {demo.realRole === "instructor" ? (
           <section className="card stack">
-            <h2>Instructor payout bank account</h2>
+            <h2>Instructor settlement bank account</h2>
             <p className="hint">Flutterwave verifies this Nigerian bank account so 70% of each eligible course purchase can be split directly to you at checkout. Your bank details are not shown publicly.</p>
             <label className="field">
               <span>Mobile number</span>
