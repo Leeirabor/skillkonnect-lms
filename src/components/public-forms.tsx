@@ -19,7 +19,7 @@ const homes: Record<string, string> = {
   support_officer: "/support",
 };
 
-export function LoginForm() {
+export function LoginForm({ googleError = "" }: { googleError?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,9 +59,12 @@ export function LoginForm() {
             </div>
           </label>
           {error ? <p className="error" role="alert">{error}</p> : null}
+          {googleError ? <p className="error" role="alert">{googleError}</p> : null}
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? "Please wait" : "Log in"}
           </button>
+          <a className="btn btn-secondary text-center" href="/api/auth/google">Continue with Google</a>
+          <p className="hint">Google sign-in is available for existing SkillKonnect accounts. New learners should create an account first.</p>
           <Link href="/forgot-password">Forgot password</Link>
           <Link href="/signup">Create an account</Link>
         </form>
