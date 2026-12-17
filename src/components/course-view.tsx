@@ -119,6 +119,12 @@ export function CourseView({ slug }: { slug: string }) {
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
             {staff ? <p className="notice">You are signed in with a staff account. Course enrolment and purchases are available to student accounts only.</p> : null}
+            {!staff && !demo.signedIn ? (
+              <div className="stack">
+                <Link className="btn btn-primary" href={`/login?next=${encodeURIComponent(`/courses/${slug}`)}`}>Sign in to continue</Link>
+                <Link className="btn btn-secondary" href="/signup">Create an account</Link>
+              </div>
+            ) : null}
             {!staff && waiting && preview ? (
               <Link className="btn btn-primary" href={`/learn/${slug}/${preview.id}`}>
                 Watch the free preview
@@ -136,7 +142,7 @@ export function CourseView({ slug }: { slug: string }) {
                 Email a payment link to my guardian
               </button>
             ) : null}
-            {!staff && !waiting && course.priceNaira === 0 ? (
+            {!staff && demo.signedIn && !waiting && course.priceNaira === 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
@@ -157,7 +163,7 @@ export function CourseView({ slug }: { slug: string }) {
                 </button>
               )
             ) : null}
-            {!staff && !waiting && course.priceNaira > 0 ? (
+            {!staff && demo.signedIn && !waiting && course.priceNaira > 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
