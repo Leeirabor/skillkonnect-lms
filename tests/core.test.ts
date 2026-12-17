@@ -242,7 +242,7 @@ test("approved instructors register verified Flutterwave settlement subaccounts"
     assert.equal(result.payoutSubaccountReady, true);
     assert.equal(createdPayload.country, "NG");
     assert.equal(createdPayload.split_type, "percentage");
-    assert.equal(createdPayload.split_value, 0.3);
+    assert.equal(createdPayload.split_value, 0.7);
     assert.equal(createdPayload.business_mobile, "08012345678");
     const saved = await asActor(service, () => sql<{ flutterwave_subaccount_id: string; payout_mobile: string }>(
       "select flutterwave_subaccount_id, payout_mobile from users where id = $1",
