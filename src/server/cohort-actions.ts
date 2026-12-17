@@ -103,7 +103,7 @@ export async function joinCohortAction(cohortId: string) {
        where counts.n < t.capacity
        on conflict(user_id,course_slug) do update
          set access='cohort',status='active',cohort_id=excluded.cohort_id,started_on=now()
-         where enrolments.status='refunded'
+         where enrolments.status='refunded' or (enrolments.status in ('active','completed') and enrolments.cohort_id is null)
        returning id`,
       [cohortId,nid(),user.id],
     ));
