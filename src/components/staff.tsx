@@ -319,8 +319,8 @@ export function TransactionsAdmin() {
           </article>
         ))}
         <section className="card stack">
-          <h2>Instructor payouts</h2>
-          <p className="hint">Eligible balances include completed courses after the 7-day release period. Minimum payout is ₦5,000. Transfer fees are deducted from the instructor share.</p>
+          <h2>Legacy instructor payouts</h2>
+          <p className="hint">This queue is only for instructor earnings from transactions processed before direct checkout splitting. New course purchases are split by Flutterwave at checkout and do not require manual transfers.</p>
           {demo.payoutBalances.length === 0 ? <p>No instructor balances are currently eligible for payout.</p> : null}
           {demo.payoutBalances.map((item) => (
             <article key={item.instructorId} className="border-t pt-3">
