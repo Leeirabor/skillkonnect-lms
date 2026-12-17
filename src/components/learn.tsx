@@ -274,7 +274,11 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : <p className="hint">Follow these steps and submit your evidence where requested by your instructor.</p>}
+              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : null}
+              {demo.assignments.filter((item) => item.courseSlug === slug && item.moduleId === found.module.id && item.kind === "lab").map((item) => (
+                <Link key={item.id} className="btn btn-primary self-start" href={`/learn/${slug}/assignment/${item.id}`}>Submit lab work: {item.title}</Link>
+              ))}
+              {!demo.assignments.some((item) => item.courseSlug === slug && item.moduleId === found.module.id && item.kind === "lab") ? <p className="hint">Follow the steps above. Your instructor has not attached a submission task to this lab yet.</p> : null}
             </section>
           ) : null}
           {lesson?.check ? (
@@ -683,15 +687,18 @@ export function DiscussionView({ slug }: { slug: string }) {
 }
 
 export function CohortView({ slug }: { slug: string }) {
-  const course = useDemo().getCourse(slug);
+  const demo = useDemo();
+  const course = demo.getCourse(slug);
+  const cohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   return (
     <div className="wrap py-6 stack">
-      <CohortBanner />
       <h1 className="text-3xl">{course?.title ?? "Cohort"}</h1>
-      <p>Cohort courses are not open yet. Self-paced lessons, quizzes and assignments are available on this course.</p>
-      <Link className="btn btn-primary" href={course ? `/learn/${slug}` : "/catalogue"}>
-        Back to the course
-      </Link>
+      {cohorts.length ? <section className="card stack">
+        <h2 className="text-lg font-bold">Your cohort</h2>
+        {cohorts.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2"><span>{item.name}</span><span className="badge badge-muted">{item.status}</span></div>)}
+        <Link className="btn btn-primary self-start" href="/student/cohorts">View timetable</Link>
+      </section> : <p className="hint">No cohort enrolment is linked to this course yet.</p>}
+      <Link className="btn btn-secondary self-start" href={course ? `/learn/${slug}` : "/catalogue"}>Back to the course</Link>
     </div>
   );
 }
