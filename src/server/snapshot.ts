@@ -59,16 +59,16 @@ export async function loadSnapshot() {
     [instructorIds],
   )) : [];
   const reviewByInstructor = new Map(instructorReviewRows.map((row) => [String(row.instructor_id), { rating: Number(row.rating), count: Number(row.review_count) }]));
-  const myReviewRows = role === "student" && userId ? await asActor(service, () => sql<Record<string, unknown>>(
-    "select course_slug, course_rating, instructor_rating, review, created_at from course_reviews where user_id = $1",
-    [userId],
-  )) : [];
   const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
   const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
   const resourceRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : [];
   const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
   const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
   const userId = user?.id ?? "";
+  const myReviewRows = role === "student" && userId ? await asActor(service, () => sql<Record<string, unknown>>(
+    "select course_slug, course_rating, instructor_rating, review, created_at from course_reviews where user_id = $1",
+    [userId],
+  )) : [];
   const notificationRows = userId ? await asActor(service, () => sql<Record<string, unknown>>("select id, kind, title, message, href, created_at, read_at from notifications where user_id = $1 order by created_at desc limit 30", [userId])) : [];
   const unreadNotificationRows = userId ? await asActor(service, () => sql<{ count: number }>("select count(*)::int as count from notifications where user_id = $1 and read_at is null", [userId])) : [];
   const enrolments = user
