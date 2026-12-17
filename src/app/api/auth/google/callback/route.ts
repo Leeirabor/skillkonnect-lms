@@ -1,4 +1,6 @@
-import { createHash, createPublicKey, timingSafeEqual, verify as verifySignature } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, timingSafeEqual, verify as verifySignature } from "node:crypto";
+import { asActor, sql } from "@/lib/db";
+import { nid, sha256 } from "@/server/auth";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { loginWithGoogle, userBySession } from "@/server/domain";
@@ -76,7 +78,8 @@ export async function GET(request: Request) {
     const message = error instanceof Error ? error.message : "";
     if (intent === "signup" && message.includes("No SkillKonnect account") && verifiedIdentity) {
       const base = appBase(request);
-      const pending = Buffer.from(JSON.stringify(verifiedIdentity)).toString("base64url");
+      const pending = randomBytes(32).toString("base64url");
+      await asActor({ id: "", role: "service" }, () => sql("insert into google_signup_tokens (id, token_hash, email, google_sub, expires_at) values ($1,$2,$3,$4,now() + interval '10 minutes')", [nid(), sha256(pending), verifiedIdentity.email, verifiedIdentity.sub]));
       jar.set("sk_google_signup", pending, { httpOnly: true, sameSite: "lax", secure: base.protocol === "https:", path: "/", maxAge: 600 });
       return NextResponse.redirect(new URL("/signup/complete", base));
     }
