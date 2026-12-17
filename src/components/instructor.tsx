@@ -17,8 +17,31 @@ function progressFor(studentId: string, slug: string, completedByUser: Record<st
 export function MyCourses() {
   const demo = useDemo();
   const mine = demo.courses.filter((course) => course.instructorId === demo.viewerId);
+  const mySlugs = new Set(mine.map((course) => course.slug));
+  const learnerRows = demo.enrolments.filter((item) => mySlugs.has(item.courseSlug) && item.status !== "refunded");
+  const learnerCount = new Set(learnerRows.map((item) => item.studentId)).size;
+  const myAssignments = demo.assignments.filter((item) => mySlugs.has(item.courseSlug));
+  const myAssignmentIds = new Set(myAssignments.map((item) => item.id));
+  const reviewCount = demo.submissions.filter((item) => myAssignmentIds.has(item.assignmentId) && ["submitted", "under_review"].includes(item.status)).length;
+  const publishedCount = mine.filter((item) => demo.courseStatus[item.slug] === "published").length;
   return (
-    <Workspace title="My courses" lede="Courses you create stay in draft until an administrator publishes them."><div className="mb-4"><div className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/instructor/cohorts">My cohorts and sessions</Link><Link className="btn btn-secondary" href="/instructor/portfolio">Portfolio reviews</Link></div></div>
+    <Workspace title="My courses" lede="Manage your courses, learners and submitted work."><div className="mb-4"><div className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/instructor/cohorts">My cohorts and sessions</Link><Link className="btn btn-secondary" href="/instructor/portfolio">Portfolio reviews</Link></div></div>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Teaching overview">
+        <article className="card stack"><p className="text-sm text-muted">My courses</p><p className="font-display text-2xl font-bold">{mine.length}</p></article>
+        <article className="card stack"><p className="text-sm text-muted">Published</p><p className="font-display text-2xl font-bold">{publishedCount}</p></article>
+        <article className="card stack"><p className="text-sm text-muted">Learners</p><p className="font-display text-2xl font-bold">{learnerCount}</p></article>
+        <article className="card stack"><p className="text-sm text-muted">To review</p><p className="font-display text-2xl font-bold">{reviewCount}</p></article>
+      </section>
+      <section className="card stack">
+        <h2 className="text-lg">Teaching workspace</h2>
+        <div className="flex flex-wrap gap-2">
+          <Link className="btn btn-primary" href="/instructor/submissions">Review submissions{reviewCount ? ` (${reviewCount})` : ""}</Link>
+          <Link className="btn btn-secondary" href="/instructor/students">View learners</Link>
+          <Link className="btn btn-secondary" href="/instructor/cohorts">My cohorts</Link>
+          <Link className="btn btn-secondary" href="/instructor/earnings">Earnings</Link>
+          <Link className="btn btn-secondary" href="/instructor/portfolio">Portfolio reviews</Link>
+        </div>
+      </section>
       <CreateCourseForm canPublish={false} />
       <ul className="stack">
         {mine.map((course) => (
