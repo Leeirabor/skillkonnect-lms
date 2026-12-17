@@ -160,6 +160,15 @@ export async function checkoutAction(input: { kind: "course" | "subscription"; s
   }
 }
 
+export async function completeCourseAction(slug: string) {
+  try {
+    const result = await completeCourse((await viewer()).id, slug);
+    return { ok: true as const, ...result };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 export async function toggleLessonAction(lessonId: string) {
   try {
     await toggleLesson((await viewer()).id, lessonId);
