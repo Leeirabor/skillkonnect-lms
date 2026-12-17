@@ -1,7 +1,4 @@
-import { asActor, sql } from "@/lib/db";
-import { nid } from "@/server/auth";
-
-const service = { id: "", role: "service" };
+import { sql } from "@/lib/db";
 
 const courses = [
   {slug:"web-development-cohort",title:"Web Development Career Programme",summary:"Build responsive websites and a portfolio using HTML, CSS, JavaScript and modern development workflows.",description:"An instructor-led practical programme covering web foundations, responsive interfaces, JavaScript, Git and a portfolio-ready capstone.",category:"Software Development",level:"Beginner",duration:"8 weeks",format:"cohort",objectives:["Build responsive web pages","Write accessible HTML and CSS","Create interactive JavaScript experiences","Use Git and publish a portfolio project"],prerequisites:["Basic computer literacy"],audience:"Beginners preparing for junior web development roles.",boundaries:["This programme teaches front-end foundations; it does not guarantee employment or professional accreditation."],completion:["Complete all modules","Pass the final assessment","Submit and pass the portfolio capstone"],skills:"HTML, CSS, JavaScript, Git, responsive design"},
