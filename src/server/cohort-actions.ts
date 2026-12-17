@@ -92,7 +92,7 @@ export async function joinCohortAction(cohortId: string) {
     const rows = await asActor(service, () => sql<{ id: string; course_slug: string; name: string }>(
       `with target as (
          select id,course_slug,name,capacity from cohorts
-         where id=$1 and status='active' and now() < starts_at and now() <= enrolment_closes_at
+         where id=$1 and status='active' and now() <= enrolment_closes_at
          for update
        ), counts as (
          select count(*)::int as n from enrolments where cohort_id=$1 and status in ('active','completed')
