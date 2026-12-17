@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { unstable_cache } from "next/cache";
 import type { QuizQuestion } from "@/server/rules";
 import { publicQuestions } from "@/server/rules";
 import { asActor, sql } from "@/lib/db";
@@ -10,6 +11,21 @@ import { videoConfigured, imageUrl } from "@/server/video";
 import { dueFromEnrolment, quizAllowance, type AttemptStamp } from "@/server/rules";
 
 const service = { id: "", role: "service" };
+
+const loadPublicCatalogue = unstable_cache(async () => {
+  const courseRows = await asActor(service, () => sql<Record<string, unknown>>("select * from courses where status = 'published' order by title"));
+  const slugs = courseRows.map((course) => String(course.slug));
+  const [enrolmentCountRows, moduleRows, lessonRows, resourceRows, quizRows, taskRows] = await Promise.all([
+    slugs.length ? asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : Promise.resolve([] as { course_slug: string; count: number }[]),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from modules where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from lessons where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from quizzes where course_slug = any($1::text[])", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from assignments where course_slug = any($1::text[])", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+  ]);
+  return { courseRows, enrolmentCountRows, moduleRows, lessonRows, resourceRows, quizRows, taskRows };
+}, ["skillkonnect-public-catalogue-v1"], { revalidate: 30 });
+
 
 function json<T>(value: unknown, fallback: T): T {
   if (typeof value === "string") return JSON.parse(value) as T;
@@ -31,151 +47,156 @@ export async function loadSnapshot() {
   const demoOn = process.env.DEMO_MODE === "true" && user?.role === "admin";
   const requested = jar.get("sk_demo_role")?.value;
   const role = demoOn && requested ? requested : user?.role ?? "student";
-  const settings = await readSettings();
-  const gate = await accountGate(user);
+  const [settings, gate] = await Promise.all([readSettings(), accountGate(user)]);
   const under18 = gate !== "adult";
   const staff = role === "admin" || role === "course_manager";
   const instructor = role === "instructor";
-  const courseRows = await asActor(service, () => sql<Record<string, unknown>>("select * from courses order by title"));
+  const publicCatalogue = staff || instructor ? null : await loadPublicCatalogue();
+  const courseRows = publicCatalogue?.courseRows ?? await asActor(service, () => sql<Record<string, unknown>>("select * from courses order by title"));
   const visibleCourses = courseRows.filter((course) => {
     if (staff) return true;
     if (instructor && course.instructor_id === user?.id) return true;
     return course.status === "published";
   });
   const slugs = visibleCourses.map((course) => String(course.slug));
-  const enrolmentCountRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status in ('active','completed') and course_slug = any($1::text[]) group by course_slug", [slugs])) : [];
-  const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
-  const courseReviewRows = slugs.length ? await asActor(service, () => sql<{ course_slug: string; course_rating: number; review_count: number }>(
-    `select course_slug, round(avg(course_rating)::numeric, 1)::float as course_rating, count(*)::int as review_count
-     from course_reviews where course_slug = any($1::text[]) group by course_slug`,
-    [slugs],
-  )) : [];
-  const reviewByCourse = new Map(courseReviewRows.map((row) => [row.course_slug, { rating: Number(row.course_rating), count: Number(row.review_count) }]));
-  const instructorIds = Array.from(new Set(visibleCourses.map((course) => String(course.instructor_id ?? "")).filter(Boolean)));
-  const instructorReviewRows = instructorIds.length ? await asActor(service, () => sql<{ instructor_id: string; rating: number; review_count: number }>(
-    `select c.instructor_id, round(avg(r.instructor_rating)::numeric, 1)::float as rating, count(*)::int as review_count
-     from course_reviews r join courses c on c.slug = r.course_slug
-     where c.instructor_id = any($1::text[]) group by c.instructor_id`,
-    [instructorIds],
-  )) : [];
-  const reviewByInstructor = new Map(instructorReviewRows.map((row) => [String(row.instructor_id), { rating: Number(row.rating), count: Number(row.review_count) }]));
-  const moduleRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from modules order by position")) : [];
-  const lessonRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from lessons order by position")) : [];
-  const resourceRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : [];
-  const quizRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from quizzes")) : [];
-  const taskRows = slugs.length ? await asActor(service, () => sql<Record<string, unknown>>("select * from assignments")) : [];
   const userId = user?.id ?? "";
-  const myReviewRows = role === "student" && userId ? await asActor(service, () => sql<Record<string, unknown>>(
-    "select course_slug, course_rating, instructor_rating, review, created_at from course_reviews where user_id = $1",
-    [userId],
-  )) : [];
-  const notificationRows = userId ? await asActor(service, () => sql<Record<string, unknown>>("select id, kind, title, message, href, created_at, read_at from notifications where user_id = $1 order by created_at desc limit 30", [userId])) : [];
-  const unreadNotificationRows = userId ? await asActor(service, () => sql<{ count: number }>("select count(*)::int as count from notifications where user_id = $1 and read_at is null", [userId])) : [];
-  const enrolments = user
-    ? await asActor(service, () =>
-        sql<Record<string, unknown>>(
+
+  const [
+    enrolmentCountRows,
+    moduleRows,
+    lessonRows,
+    resourceRows,
+    quizRows,
+    taskRows,
+    notificationRows,
+    unreadNotificationRows,
+    enrolments,
+    progress,
+    attemptRows,
+    lockRows,
+    submissionRows,
+    postRows,
+    certificates,
+    payments,
+    subscriptions,
+    payoutRows,
+    payoutBalanceRows,
+    earningsRows,
+    applications,
+    users,
+    support,
+    audit,
+    progressRows,
+    consents,
+  ] = await Promise.all([
+    publicCatalogue ? publicCatalogue.enrolmentCountRows : slugs.length ? asActor(service, () => sql<{ course_slug: string; count: number }>("select course_slug, count(distinct user_id)::int as count from enrolments where status = 'active' and course_slug = any($1::text[]) group by course_slug", [slugs])) : Promise.resolve([] as { course_slug: string; count: number }[]),
+    publicCatalogue ? publicCatalogue.moduleRows : slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from modules where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    publicCatalogue ? publicCatalogue.lessonRows : slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from lessons where course_slug = any($1::text[]) order by position", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    publicCatalogue ? publicCatalogue.resourceRows : slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select id, lesson_id, title, file_name from lesson_resources where course_slug = any($1::text[]) order by created_at", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    publicCatalogue ? publicCatalogue.quizRows : slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from quizzes where course_slug = any($1::text[])", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    publicCatalogue ? publicCatalogue.taskRows : slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from assignments where course_slug = any($1::text[])", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    userId ? asActor(service, () => sql<Record<string, unknown>>("select id, kind, title, message, href, created_at, read_at from notifications where user_id = $1 order by created_at desc limit 30", [userId])) : Promise.resolve([] as Record<string, unknown>[]),
+    userId ? asActor(service, () => sql<{ count: number }>("select count(*)::int as count from notifications where user_id = $1 and read_at is null", [userId])) : Promise.resolve([] as { count: number }[]),
+    user
+      ? asActor(service, () => sql<Record<string, unknown>>(
           staff
             ? "select * from enrolments order by started_on desc"
             : instructor
               ? "select * from enrolments where course_slug in (select slug from courses where instructor_id = $1) order by started_on desc"
               : "select * from enrolments where user_id = $1 order by started_on desc",
           staff ? [] : [userId],
-        ),
-      )
-    : [];
-  const progress = userId
-    ? await asActor(service, () => sql<{ lesson_id: string }>("select lesson_id from lesson_progress where user_id = $1", [userId]))
-    : [];
-  const attemptRows = userId
-    ? await asActor(service, () => sql<Record<string, unknown>>("select * from quiz_attempts where user_id = $1 order by created_at desc", [userId]))
-    : [];
-  const lockRows = userId
-    ? await asActor(service, () => sql<{ quiz_id: string; locked_until: string }>("select quiz_id, locked_until from quiz_locks where user_id = $1", [userId]))
-    : [];
-  const submissionRows = await asActor(service, () =>
-    sql<Record<string, unknown>>(
+        ))
+      : Promise.resolve([] as Record<string, unknown>[]),
+    userId ? asActor(service, () => sql<{ lesson_id: string }>("select lesson_id from lesson_progress where user_id = $1", [userId])) : Promise.resolve([] as { lesson_id: string }[]),
+    userId ? asActor(service, () => sql<Record<string, unknown>>("select * from quiz_attempts where user_id = $1 order by created_at desc", [userId])) : Promise.resolve([] as Record<string, unknown>[]),
+    userId ? asActor(service, () => sql<{ quiz_id: string; locked_until: string }>("select quiz_id, locked_until from quiz_locks where user_id = $1", [userId])) : Promise.resolve([] as { quiz_id: string; locked_until: string }[]),
+    asActor(service, () => sql<Record<string, unknown>>(
       staff
         ? "select * from submissions"
         : instructor
           ? "select s.* from submissions s join assignments a on a.id = s.assignment_id where a.course_slug in (select slug from courses where instructor_id = $1)"
           : "select * from submissions where user_id = $1",
       staff ? [] : [userId || "none"],
-    ),
-  );
-  const attemptWork = submissionRows.length
-    ? await asActor(service, () => sql<Record<string, unknown>>("select id, submission_id, body, file_name, link_url, days_late, penalty_percent, status, grade, feedback, submitted_at from attempts order by submitted_at"))
-    : [];
-  const postRows = await asActor(service, () => sql<Record<string, unknown>>("select * from posts order by created_at"));
-  const replyRows = await asActor(service, () => sql<Record<string, unknown>>("select * from replies order by created_at"));
-  const certificates = await asActor(service, () =>
-    sql<Record<string, unknown>>(staff ? "select * from certificates" : "select * from certificates where user_id = $1", staff ? [] : [userId || "none"]),
-  );
-  const payments = await asActor(service, () =>
-    sql<Record<string, unknown>>(
+    )),
+    slugs.length ? asActor(service, () => sql<Record<string, unknown>>("select * from posts where course_slug = any($1::text[]) order by created_at", [slugs])) : Promise.resolve([] as Record<string, unknown>[]),
+    asActor(service, () => sql<Record<string, unknown>>(staff ? "select * from certificates" : "select * from certificates where user_id = $1", staff ? [] : [userId || "none"])),
+    asActor(service, () => sql<Record<string, unknown>>(
       staff
         ? "select * from payments order by created_at desc"
         : instructor
           ? "select p.* from payments p join courses c on c.slug = p.course_slug where c.instructor_id = $1 and p.kind = 'course' order by p.created_at desc"
           : "select * from payments where user_id = $1 order by created_at desc",
       staff ? [] : [userId || "none"],
-    ),
-  );
-  const subscriptions = await asActor(service, () =>
-    sql<Record<string, unknown>>(staff ? "select * from subscriptions" : "select * from subscriptions where user_id = $1", staff ? [] : [userId || "none"]),
-  );
-  const payoutRows = role === "admin"
-    ? await asActor(service, () => sql<Record<string, unknown>>("select p.*, u.name as instructor_name from instructor_payouts p join users u on u.id = p.instructor_id order by p.created_at desc"))
-    : instructor
-      ? await asActor(service, () => sql<Record<string, unknown>>("select * from instructor_payouts where instructor_id = $1 order by created_at desc", [userId]))
-      : [];
-  const payoutBalanceRows = role === "admin"
-    ? await asActor(service, () => sql<Record<string, unknown>>(
-        `select e.instructor_id, u.name, sum(e.amount_naira)::int as available_naira
-         from instructor_earnings e join users u on u.id = e.instructor_id
-         join payments p on p.id = e.payment_id
-         where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid' and p.mode = 'flutterwave'
-         group by e.instructor_id, u.name having sum(e.amount_naira) >= 5000 order by u.name`,
-      ))
-    : [];
-  const earningsRows = instructor
-    ? await asActor(service, () => sql<Record<string, unknown>>(
-        `select e.*, p.description, p.created_at as payment_date
-         from instructor_earnings e join payments p on p.id = e.payment_id
-         where e.instructor_id = $1 order by e.created_at desc`,
-        [userId],
-      ))
-    : [];
-  const applications = await asActor(service, () =>
-    sql<Record<string, unknown>>(
-      staff ? "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id order by a.created_at desc" : "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id where a.user_id = $1",
+    )),
+    asActor(service, () => sql<Record<string, unknown>>(staff ? "select * from subscriptions" : "select * from subscriptions where user_id = $1", staff ? [] : [userId || "none"])),
+    role === "admin"
+      ? asActor(service, () => sql<Record<string, unknown>>("select p.*, u.name as instructor_name from instructor_payouts p join users u on u.id = p.instructor_id order by p.created_at desc"))
+      : instructor
+        ? asActor(service, () => sql<Record<string, unknown>>("select * from instructor_payouts where instructor_id = $1 order by created_at desc", [userId]))
+        : Promise.resolve([] as Record<string, unknown>[]),
+    role === "admin"
+      ? asActor(service, () => sql<Record<string, unknown>>(
+          `select e.instructor_id, u.name, sum(e.amount_naira)::int as available_naira
+           from instructor_earnings e join users u on u.id = e.instructor_id
+           join payments p on p.id = e.payment_id
+           where e.status = 'pending' and e.payout_id is null and e.eligible_on <= now() and p.status = 'paid' and p.mode = 'flutterwave'
+           group by e.instructor_id, u.name having sum(e.amount_naira) >= 5000 order by u.name`,
+        ))
+      : Promise.resolve([] as Record<string, unknown>[]),
+    instructor
+      ? asActor(service, () => sql<Record<string, unknown>>(
+          `select e.*, p.description, p.created_at as payment_date
+           from instructor_earnings e join payments p on p.id = e.payment_id
+           where e.instructor_id = $1 order by e.created_at desc`,
+          [userId],
+        ))
+      : Promise.resolve([] as Record<string, unknown>[]),
+    asActor(service, () => sql<Record<string, unknown>>(
+      staff
+        ? "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id order by a.created_at desc"
+        : "select a.*, u.name, u.email, u.location from applications a join users u on u.id = a.user_id where a.user_id = $1",
       staff ? [] : [userId || "none"],
-    ),
-  );
-  const users = staff
-    ? await asActor(service, () => sql<Record<string, unknown>>("select id, name, email, role, status, location, bio, public_slug, paystack_subaccount from users order by name"))
-    : instructor
-      ? await asActor(service, () =>
-          sql<Record<string, unknown>>(
+    )),
+    staff
+      ? asActor(service, () => sql<Record<string, unknown>>("select id, name, email, role, status, location, bio, public_slug, paystack_subaccount from users order by name"))
+      : instructor
+        ? asActor(service, () => sql<Record<string, unknown>>(
             `select distinct u.id, u.name, u.email, u.role, u.status, u.location from users u
              join enrolments e on e.user_id = u.id
              join courses c on c.slug = e.course_slug
              where c.instructor_id = $1`,
             [userId],
-          ),
-        )
-      : [];
-  const support = role === "admin" || role === "support_officer"
-    ? await asActor(service, () => sql<Record<string, unknown>>("select * from support_requests order by opened_on desc"))
-    : [];
-  const audit = role === "admin" ? await asActor(service, () => sql<Record<string, unknown>>("select * from audit_log order by created_at desc limit 80")) : [];
-  const progressRows = staff
-    ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>("select user_id, lesson_id from lesson_progress"))
-    : instructor
-      ? await asActor(service, () => sql<{ user_id: string; lesson_id: string }>(
-          "select lp.user_id, lp.lesson_id from lesson_progress lp join lessons l on l.id = lp.lesson_id where l.course_slug in (select slug from courses where instructor_id = $1)",
-          [userId],
+          ))
+        : Promise.resolve([] as Record<string, unknown>[]),
+    role === "admin" || role === "support_officer"
+      ? asActor(service, () => sql<Record<string, unknown>>("select * from support_requests order by opened_on desc"))
+      : Promise.resolve([] as Record<string, unknown>[]),
+    role === "admin" ? asActor(service, () => sql<Record<string, unknown>>("select * from audit_log order by created_at desc limit 80")) : Promise.resolve([] as Record<string, unknown>[]),
+    staff
+      ? asActor(service, () => sql<{ user_id: string; lesson_id: string }>("select user_id, lesson_id from lesson_progress"))
+      : instructor
+        ? asActor(service, () => sql<{ user_id: string; lesson_id: string }>(
+            "select lp.user_id, lp.lesson_id from lesson_progress lp join lessons l on l.id = lp.lesson_id where l.course_slug in (select slug from courses where instructor_id = $1)",
+            [userId],
+          ))
+        : Promise.resolve([] as { user_id: string; lesson_id: string }[]),
+    role === "admin"
+      ? asActor(service, () => sql<Record<string, unknown>>(
+          "select g.*, u.name as learner_name, u.email as learner_email from guardian_consents g join users u on u.id = g.user_id order by g.consented_at desc",
         ))
-      : [];
+      : Promise.resolve([] as Record<string, unknown>[]),
+  ]);
+
+  const enrolmentCountByCourse = new Map(enrolmentCountRows.map((row) => [row.course_slug, Number(row.count)]));
+  const attemptWork = submissionRows.length
+    ? await asActor(service, () => sql<Record<string, unknown>>(
+        "select id, submission_id, body, file_name, link_url, days_late, penalty_percent, status, grade, feedback, submitted_at from attempts where submission_id = any($1::text[]) order by submitted_at",
+        [submissionRows.map((row) => String(row.id))],
+      ))
+    : [];
+  const replyRows = postRows.length
+    ? await asActor(service, () => sql<Record<string, unknown>>("select * from replies where post_id = any($1::text[]) order by created_at", [postRows.map((row) => String(row.id))]))
+    : [];
   const progressByUser: Record<string, string[]> = {};
   for (const row of progressRows) {
     const bucket = progressByUser[row.user_id] ?? [];
@@ -424,6 +445,8 @@ export async function loadSnapshot() {
       payoutAccountNumber: user?.payout_account_number ?? "",
       payoutAccountName: user?.payout_account_name ?? "",
       payoutBranchCode: user?.payout_branch_code ?? "",
+      payoutMobile: user?.payout_mobile ?? "",
+      payoutSubaccountReady: Boolean(user?.flutterwave_subaccount_id),
       payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },
