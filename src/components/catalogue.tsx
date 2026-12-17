@@ -139,6 +139,7 @@ export function Catalogue({ initialQuery = "" }: { initialQuery?: string }) {
                     <div className="flex flex-wrap gap-1">
                       {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
                       {course.formats.includes("cohort") ? <span className="badge badge-muted">Cohort</span> : null}{course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
+                      <span className={course.owner === "leenkonnect" ? "badge badge-muted" : "badge badge-outline"}>{course.owner === "leenkonnect" ? "Leenkonnect" : "Instructor"}</span>
                     </div>
                     <h2 className="text-base font-semibold leading-snug"><Link href={`/courses/${course.slug}`}>{course.title}</Link></h2>
                     <p className="text-xs text-muted">{course.enrolledCount} enrolled · {course.level}</p>
