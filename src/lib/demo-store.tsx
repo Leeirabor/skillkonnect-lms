@@ -8,6 +8,7 @@ import {
   cancelAction,
   checkoutAction,
   createCourseAction,
+  createModuleAction,
   createQuizAction,
   courseImageAction,
   demoRoleAction,
@@ -90,6 +91,7 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     createCourse: (input: { title: string; summary: string; category: string; priceNaira: number; subscriptionEligible: boolean; publish: boolean }) => run(createCourseAction(input)),
     addLesson: (slug: string, moduleId: string, title: string, objective = "", body = "") => run(lessonAction(slug, title, objective, body, moduleId)),
     renameModule: (slug: string, moduleId: string, title: string) => run(moduleTitleAction(slug, moduleId, title)),
+    createModule: (slug: string, title: string, week: number) => run(createModuleAction(slug, title, week)),
     saveLabGuide: (lessonId: string, title: string, steps: string) => run(labGuideAction(lessonId, title, steps)),
     uploadCourseImage: async (slug: string, file: File) => {
       const form = new FormData(); form.set("file", file);
