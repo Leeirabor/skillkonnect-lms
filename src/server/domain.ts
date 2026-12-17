@@ -26,6 +26,8 @@ type UserRow = {
   email_verified_at: string | null;
   location: string;
   bio: string;
+  occupation: string;
+  interests: string[];
   public_slug: string;
   paystack_subaccount: string;
   payscrow_bank_code: string;
@@ -1037,8 +1039,8 @@ export async function cancelRenewal(userId: string) {
 export async function updateProfile(userId: string, input: { name: string; location: string; bio: string; occupation: string; interests: string[]; portfolioPublic: boolean; payoutBankCode: string; payoutAccountNumber: string; payoutBranchCode: string; payoutMobile: string }) {
   const name = input.name.trim();
   if (name.length < 2) throw new AppError("Enter your name.");
-  const occupation = input.occupation.trim().slice(0, 100);
-  const interests = Array.from(new Set(input.interests.map((item) => String(item).trim().slice(0, 60)).filter(Boolean))).slice(0, 12);
+  const occupation = String(input.occupation ?? "").trim().slice(0, 100);
+  const interests = Array.isArray(input.interests) ? Array.from(new Set(input.interests.map((item) => String(item).trim().slice(0, 60)).filter(Boolean))).slice(0, 12) : [];
   const bankCode = input.payoutBankCode.trim();
   const accountNumber = input.payoutAccountNumber.replace(/\D/g, "");
   const mobile = input.payoutMobile.trim().replace(/[^0-9+]/g, "");
