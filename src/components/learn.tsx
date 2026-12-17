@@ -127,6 +127,15 @@ export function CourseHome({ slug }: { slug: string }) {
   const progress = progressPercent(slug, demo.completed, demo.curricula);
   const next = nextLesson(slug, demo.completed, demo.curricula);
   const mine = demo.assignments.filter((item) => item.courseSlug === slug);
+  const courseQuizzes = demo.quizList.filter((item) => item.courseSlug === slug);
+  const courseLessons = (demo.curricula[slug] ?? []).flatMap((mod) => mod.lessons);
+  const completedLessons = courseLessons.filter((lesson) => demo.completed.includes(lesson.id)).length;
+  const passedQuizzes = courseQuizzes.filter((item) => demo.quizzes[item.id]?.passed).length;
+  const pendingAssignments = mine.filter((item) => {
+    const status = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId)?.status;
+    return status !== "graded";
+  });
+  const courseCohorts = demo.cohorts.filter((item) => item.courseSlug === slug);
   const certificate = demo.certificates.find((item) => item.courseSlug === slug && item.studentId === demo.viewerId && !item.revoked);
   const myReview = demo.myReviews.find((item) => item.courseSlug === slug);
 
@@ -137,6 +146,20 @@ export function CourseHome({ slug }: { slug: string }) {
       {demo.role !== "student" ? <p className="notice">Staff preview. Learners need an enrolment.</p> : null}
       {!access.ok ? <Gate slug={slug} reason={access.reason} /> : null}
       <Progress value={progress} />
+      {access.ok ? <section className="card stack">
+        <h2 className="text-lg font-bold">Course checklist</h2>
+        <ul className="grid gap-2 text-sm sm:grid-cols-2">
+          <li>{completedLessons === courseLessons.length ? "✓" : "○"} Lessons: {completedLessons}/{courseLessons.length}</li>
+          <li>{passedQuizzes === courseQuizzes.length ? "✓" : "○"} Quizzes passed: {passedQuizzes}/{courseQuizzes.length}</li>
+          <li>{pendingAssignments.length === 0 ? "✓" : "○"} Graded tasks: {mine.length - pendingAssignments.length}/{mine.length}</li>
+        </ul>
+        {courseQuizzes.filter((item) => demo.quizzes[item.id] && !demo.quizzes[item.id].passed).map((item) => <p key={item.id} className="text-sm text-muted">{item.title}: {demo.quizzes[item.id].best}% / {item.passMark}% — retake required.</p>)}
+        {pendingAssignments.map((item) => {
+          const row = demo.submissions.find((submission) => submission.assignmentId === item.id && submission.studentId === demo.viewerId);
+          return <p key={item.id} className="text-sm text-muted">{item.title}: {row?.status === "submitted" ? "Awaiting instructor grade" : row?.status === "revision_requested" ? "Revision requested" : "Not submitted yet"}.</p>;
+        })}
+        {certificate ? <Link className="btn btn-primary self-start" href="/student">Complete course · View certificate</Link> : null}
+      </section> : null}
       <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 (${course.ratingCount} verified ratings)` : "No course ratings yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
       {next ? (
         <Link className="btn btn-primary" href={`/learn/${slug}/${next.lesson.id}`}>
@@ -152,7 +175,7 @@ export function CourseHome({ slug }: { slug: string }) {
         </Link>
         <Link className="card" href={`/learn/${slug}/cohort`}>
           <h2>Cohort timetable</h2>
-          <p className="hint mt-1">Cohort courses are not open yet.</p>
+          <p className="hint mt-1">{courseCohorts.length ? courseCohorts.map((item) => item.name).join(", ") : "No cohort is attached to this course."}</p>
         </Link>
       </div>
       <section className="stack">
@@ -344,7 +367,7 @@ export function QuizView({ slug, quizId }: { slug: string; quizId: string }) {
         <h1 className="text-3xl">{quiz.title}</h1>
         <p className="hint">Highest score {saved.best}% · {saved.remaining} {saved.remaining === 1 ? "attempt" : "attempts"} left in this round. The highest score counts.</p>
         <div className={saved.passed ? "notice" : "notice notice-bad"} role="status">
-          <p className="font-display text-2xl font-bold">{saved.passed ? "Pass" : "Fail"}</p>
+          <p className="font-display text-2xl font-bold">{saved.passed ? "Passed" : "Not yet passed"}</p>
           <p>
             {saved.correct} of {saved.total} correct · {saved.scorePercent}%. The pass mark is {quiz.passMark}%.
           </p>
