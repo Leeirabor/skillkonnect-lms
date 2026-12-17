@@ -325,3 +325,21 @@ export async function saveAccessibilityPreferencesAction(lowBandwidth:boolean,pr
     return {ok:true as const};
   }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not save preferences."};}
 }
+
+
+export async function updateCohortSessionAction(sessionId:string,meetingUrl:string,notes:string){
+  try{
+    const user=await viewer();
+    if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("Only cohort staff can update session details.");
+    if(meetingUrl.trim() && !/^https:\/\//i.test(meetingUrl.trim())) throw new AppError("Meeting links must use HTTPS.");
+    const rows=await asActor(service,()=>sql<{instructor_id:string|null;manager_id:string|null;cohort_name:string}>(
+      "select c.instructor_id,c.manager_id,c.name as cohort_name from cohort_sessions s join cohorts c on c.id=s.cohort_id where s.id=$1",[sessionId],
+    ));
+    if(!rows.length) throw new AppError("Session not found.");
+    if(user.role==="instructor" && rows[0].instructor_id!==user.id) throw new AppError("You are not assigned to this cohort.");
+    if(user.role==="course_manager" && rows[0].manager_id!==user.id) throw new AppError("You are not assigned to manage this cohort.");
+    await asActor(service,()=>sql("update cohort_sessions set meeting_url=$2,notes=$3 where id=$1",[sessionId,meetingUrl.trim().slice(0,1000),notes.trim().slice(0,1000)]));
+    await audit(user.name,"Updated cohort session",rows[0].cohort_name);
+    return {ok:true as const};
+  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not update session."};}
+}
