@@ -30,6 +30,10 @@ export function Metrics() {
 export function AdminHome() {
   const demo = useDemo();
   const paidTransactions = demo.transactions.filter((item) => item.status === "paid" && item.kind === "course");
+  const coursesToReview = demo.courses.filter((course) => course.status === "under_review").length;
+  const applicationsToReview = demo.applications.filter((item) => item.status === "under_review" || item.status === "submitted").length;
+  const pendingAccounts = demo.users.filter((user) => user.status === "pending").length;
+  const activeSupportRequests = demo.support.filter((item) => item.status !== "resolved").length;
   const courseRows = demo.courses.map((course) => ({
     ...course,
     learners: demo.enrolments.filter((item) => item.courseSlug === course.slug && item.status !== "refunded").length,
@@ -56,8 +60,30 @@ export function AdminHome() {
   const vatCollected = paidTransactions.reduce((sum, item) => sum + item.vatNaira, 0);
   const platformNet = platformShare - vatCollected;
   return (
-    <Workspace title="Administration" lede="Financial and learning performance across SkillKonnect. Figures are based on recorded platform data.">
+    <Workspace title="Administration" lede="Your platform overview and the work that needs attention.">
       <div className="stack">
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Admin action centre">
+          <Link href="/admin/courses" className="card stack no-underline">
+            <span className="text-sm text-muted">Courses awaiting review</span>
+            <strong className="font-display text-3xl">{coursesToReview}</strong>
+            <span className="font-semibold text-link">Review courses →</span>
+          </Link>
+          <Link href="/admin/instructors" className="card stack no-underline">
+            <span className="text-sm text-muted">Instructor applications</span>
+            <strong className="font-display text-3xl">{applicationsToReview}</strong>
+            <span className="font-semibold text-link">Review applications →</span>
+          </Link>
+          <Link href="/admin/users" className="card stack no-underline">
+            <span className="text-sm text-muted">Pending accounts</span>
+            <strong className="font-display text-3xl">{pendingAccounts}</strong>
+            <span className="font-semibold text-link">Manage users →</span>
+          </Link>
+          <Link href="/admin/support" className="card stack no-underline">
+            <span className="text-sm text-muted">Unresolved support</span>
+            <strong className="font-display text-3xl">{activeSupportRequests}</strong>
+            <span className="font-semibold text-link">Open support queue →</span>
+          </Link>
+        </section>
         <Metrics />
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <article className="card"><h2 className="text-base">Gross course sales</h2><p className="font-display text-2xl">{naira(courseRevenue)}</p><p className="hint">Paid individual course purchases; excludes subscriptions and refunded transactions.</p></article>
