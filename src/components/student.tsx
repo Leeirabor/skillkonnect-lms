@@ -53,7 +53,7 @@ export function Dashboard() {
   }
   const mine = demo.enrolments.filter((item) => item.studentId === demo.viewerId && (item.status === "active" || item.status === "completed"));
   const enrolledSlugs = new Set(mine.map((item) => item.courseSlug));
-  const recentCourses = recentlyViewedSlugs.map((slug) => demo.getCourse(slug)).filter((course) => course?.status === "published" && !enrolledSlugs.has(course.slug));
+  const recentCourses = recentlyViewedSlugs.map((slug) => demo.getCourse(slug)).filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === "published" && !enrolledSlugs.has(course.slug)));
   const preferenceTerms = [...demo.profile.interests, demo.profile.occupation].map((item) => item.trim().toLowerCase()).filter((item) => item.length > 1);
   const preferredCategories = new Set(mine.map((item) => demo.getCourse(item.courseSlug)?.category.toLowerCase()).filter((item): item is string => Boolean(item)));
   const relatedCourses = demo.courses.filter((course) => course.status === "published" && !enrolledSlugs.has(course.slug) && !recentlyViewedSlugs.includes(course.slug))
