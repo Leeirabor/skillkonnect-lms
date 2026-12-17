@@ -46,6 +46,8 @@ export function AdminHome() {
       learners: demo.enrolments.filter((item) => slugs.has(item.courseSlug) && item.status !== "refunded").length,
       revenue: paidTransactions.filter((item) => item.courseSlug && slugs.has(item.courseSlug)).reduce((sum, item) => sum + item.amountNaira, 0),
       completions: demo.certificates.filter((item) => slugs.has(item.courseSlug) && !item.revoked).length,
+      rating: owned[0]?.instructorRating ?? 0,
+      ratingCount: owned[0]?.instructorRatingCount ?? 0,
     };
   }).sort((a, b) => b.learners - a.learners);
   const courseRevenue = paidTransactions.reduce((sum, item) => sum + item.amountNaira, 0);
@@ -69,7 +71,7 @@ export function AdminHome() {
         </section>
         <section className="card stack">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2>Instructor performance</h2><Link href="/admin/instructors">Manage instructors</Link></div>
-          {instructorRows.length ? <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="py-2 pr-3">Instructor</th><th className="py-2 pr-3">Courses</th><th className="py-2 pr-3">Students</th><th className="py-2 pr-3">Completions</th><th className="py-2">Paid sales</th></tr></thead><tbody>{instructorRows.map((item) => <tr key={item.id} className="border-t border-line"><td className="py-2 pr-3">{item.name}</td><td className="py-2 pr-3">{item.courses}</td><td className="py-2 pr-3">{item.learners}</td><td className="py-2 pr-3">{item.completions}</td><td className="py-2">{naira(item.revenue)}</td></tr>)}</tbody></table></div> : <p className="hint">No instructor performance data yet.</p>}
+          {instructorRows.length ? <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="py-2 pr-3">Instructor</th><th className="py-2 pr-3">Courses</th><th className="py-2 pr-3">Students</th><th className="py-2 pr-3">Completions</th><th className="py-2 pr-3">Rating</th><th className="py-2">Paid sales</th></tr></thead><tbody>{instructorRows.map((item) => <tr key={item.id} className="border-t border-line"><td className="py-2 pr-3">{item.name}</td><td className="py-2 pr-3">{item.courses}</td><td className="py-2 pr-3">{item.learners}</td><td className="py-2 pr-3">{item.completions}</td><td className="py-2 pr-3">{item.ratingCount ? `★ ${item.rating.toFixed(1)}` : "—"}</td><td className="py-2">{naira(item.revenue)}</td></tr>)}</tbody></table></div> : <p className="hint">No instructor performance data yet.</p>}
         </section>
         <section className="flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/admin/enrolments">View enrolments</Link><Link className="btn btn-secondary" href="/admin/transactions">Financial records</Link><Link className="btn btn-secondary" href="/admin/certificates">Certificates</Link></section>
       </div>
