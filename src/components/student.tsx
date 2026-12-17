@@ -3,10 +3,10 @@
 import { CertificateSheet } from "@/components/certificate";
 import { Progress } from "@/components/bits";
 import { Workspace } from "@/components/shell";
-import { refunds } from "@/lib/copy";
+import { PASS_MARK, refunds } from "@/lib/copy";
 import { useRecentCourses } from "@/lib/recent-courses";
 import { useDemo } from "@/lib/demo-store";
-import { formatDate, naira } from "@/lib/format";
+import { formatDate, naira, recordedGrade } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -85,13 +85,15 @@ export function Dashboard() {
                       const attempt = demo.quizzes[quiz.id];
                       return <div key={quiz.id} className="flex items-center justify-between gap-2 text-sm">
                         <Link href={`/learn/${course.slug}/quiz/${quiz.id}`}>{quiz.title}</Link>
-                        <span className="text-muted">{attempt ? `${attempt.scorePercent}% · ${attempt.passed ? "Passed" : "Retake needed"}` : "Not attempted"}</span>
+                        <span className="text-muted">{attempt ? `${attempt.best ?? attempt.scorePercent}% · ${attempt.passed ? "Passed" : "Retake needed"}` : "Not attempted"}</span>
                       </div>;
                     })}
                     {courseAssignments.map((assignment) => {
                       const submission = demo.submissions.find((item) => item.assignmentId === assignment.id && item.studentId === demo.viewerId);
-                      const grade = submission?.attempts.at(-1)?.grade;
-                      const label = !submission ? "Not submitted" : submission.status === "graded" ? (grade != null ? `Graded · ${grade}` : "Graded") : submission.status === "revision_requested" ? "Revision requested" : submission.status === "submitted" ? "Awaiting review" : submission.status.replaceAll("_", " ");
+                      const latest = submission?.attempts.at(-1);
+                      const grade = latest?.grade;
+                      const recorded = typeof grade === "number" ? recordedGrade(grade, latest?.penaltyPercent ?? 0) : null;
+                      const label = !submission ? "Not submitted" : submission.status === "graded" && recorded !== null && recorded < PASS_MARK ? `Resubmit · ${recorded}% / ${PASS_MARK}%` : submission.status === "graded" ? (recorded !== null ? `Graded · ${recorded}%` : "Graded") : submission.status === "revision_requested" ? "Revision requested" : submission.status === "submitted" ? "Awaiting review" : submission.status.replaceAll("_", " ");
                       return <div key={assignment.id} className="flex items-center justify-between gap-2 text-sm">
                         <Link href={`/learn/${course.slug}/assignment/${assignment.id}`}>{assignment.title}</Link>
                         <span className="text-muted">{label}</span>
