@@ -27,10 +27,6 @@ export default function HomePage() {
                 <span className="badge badge-muted">Self-paced</span>
               </div>
               <h3 className="text-xl">{course.title}</h3>
-              <p className="text-muted">{course.summary}</p>
-              <p className="text-sm font-semibold">
-                {course.level} · {course.duration}
-              </p>
               <Link className="btn btn-primary mt-auto" href={`/courses/${course.slug}`}>
                 View course
               </Link>
@@ -39,46 +35,20 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="bg-white py-12">
-        <div className="wrap grid gap-8 md:grid-cols-2">
-          <div>
-            <h2 className="text-3xl">Who it is for</h2>
-            <ul className="bullets mt-4">
-              <li>Complete beginners who want a way into technology.</li>
-              <li>Graduates looking for entry-level technology work.</li>
-              <li>People changing career, and young professionals who want practical skills.</li>
-              <li>Instructors who want to teach, after their application is approved.</li>
-            </ul>
-            <p className="hint mt-4">Companies training staff are a later step.</p>
-          </div>
-          <div>
-            <h2 className="text-3xl">How a lesson is taught</h2>
-            <ol className="bullets mt-4" style={{ listStyle: "decimal" }}>
-              <li>Why the idea matters at work.</li>
-              <li>A demonstration, in writing or a short video.</li>
-              <li>Guided practice with a lab guide.</li>
-              <li>A task you complete on your own.</li>
-              <li>A workplace scenario, then feedback.</li>
-            </ol>
-            <p className="hint mt-4">Language stays plain. Terms are explained before they are used. The aim is to think a problem through, not to memorise a script.</p>
-          </div>
-        </div>
-      </section>
-
       <section className="wrap py-12">
         <h2 className="text-3xl">Ways to join</h2>
         <div className="grid-cards cols-3 mt-6">
           <article className="card">
             <h3>Free courses</h3>
-            <p className="mt-2">Join with no payment. You keep access while the course stays published. Look for the Free badge in the catalogue.</p>
+            <p className="mt-2">Learn at no cost.</p>
           </article>
           <article className="card">
             <h3>Buy one course</h3>
-            <p className="mt-2">A purchase gives lifetime access, including if a subscription ends. Outside instructors receive 70%. SkillKonnect keeps 30%.</p>
+            <p className="mt-2">Lifetime access. 70% goes to instructors and 30% to SkillKonnect.</p>
           </article>
           <article className="card">
             <h3>Subscribe</h3>
-            <p className="mt-2">Monthly or annual. Covers Leenkonnect’s own eligible courses only, not outside instructors. Cancel any time.</p>
+            <p className="mt-2">Monthly or annual access to eligible Leenkonnect courses.</p>
             <Link className="mt-3 inline-flex min-h-11 items-center font-semibold" href="/pricing">
               See prices
             </Link>
@@ -91,8 +61,6 @@ export default function HomePage() {
           <div className="wrap grid gap-6 md:grid-cols-[1.2fr_0.8fr] md:items-center">
             <div>
               <h2 className="text-3xl text-white">The community is on WhatsApp</h2>
-              <p className="mt-3 text-lg text-white">Course discussions stay inside each course. The wider community is not another feed in the app.</p>
-              <p className="mt-2 text-sm text-white">{brand.whatsappNote}</p>
             </div>
             <a className="btn btn-on-dark" href={whatsapp}>
               {brand.whatsappLabel}
@@ -103,7 +71,7 @@ export default function HomePage() {
 
       <section className="wrap py-12">
         <h2 className="text-3xl">Learner stories</h2>
-        <p className="lede mt-2">Stories from learners will be published here after real courses finish. This site does not use invented testimonials, partner logos or claimed results.</p>
+        <p className="lede mt-2">Learner stories will appear here as courses are completed.</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <Link className="btn btn-primary" href="/catalogue">
             Browse the catalogue
