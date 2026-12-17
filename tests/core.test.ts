@@ -319,7 +319,8 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, reference: transferReference, status: providerTransferStatus, fee: 10 } }), { status: 200 });
       }
       if (url.endsWith("/v3/payments")) {
-        const payload = JSON.parse(String(init?.body ?? "{}")) as { subaccounts?: Array<{ id: string; transaction_charge_type: string; transaction_charge: number }> };
+        const payload = JSON.parse(String(init?.body ?? "{}")) as { session_duration?: number; subaccounts?: Array<{ id: string; transaction_charge_type: string; transaction_charge: number }> };
+        assert.equal(payload.session_duration, 60);
         assert.deepEqual(payload.subaccounts, [{ id: "RS_TEST_INSTRUCTOR", transaction_charge_type: "flat", transaction_charge: 2813 }]);
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
       }
@@ -333,6 +334,13 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     };
     const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
     paymentReference = checkout.reference;
+    await assert.rejects(
+      updateProfile(instructorId, {
+        name: "Course Instructor", location: "Lagos", bio: "", portfolioPublic: false,
+        payoutBankCode: "044", payoutAccountNumber: "9876543210", payoutBranchCode: "", payoutMobile: "08012345678",
+      }),
+      /checkout session is still open/,
+    );
     const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number; instructor_share: number; platform_share: number; split_subaccount_id: string | null }>("select id, amount_naira, instructor_share, platform_share, split_subaccount_id from payments where reference = $1", [paymentReference]));
     paymentAmount = Number(paymentRows[0]!.amount_naira);
     assert.equal(Number(paymentRows[0]!.instructor_share), 5250);
