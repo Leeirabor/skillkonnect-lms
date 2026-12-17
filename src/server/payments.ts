@@ -41,8 +41,43 @@ export function verifyPayScrowSignature(raw: Buffer, timestamp: string | null, s
   return safeEqual(digest, signature.slice(7));
 }
 
+export async function createFlutterwaveSubaccount(input: {
+  bankCode: string;
+  accountNumber: string;
+  businessName: string;
+  email: string;
+  mobile: string;
+}): Promise<string> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) throw new Error("Flutterwave is not configured. Instructor payment splitting is unavailable.");
+  const mobile = input.mobile.replace(/[^0-9+]/g, "");
+  if (mobile.replace(/\D/g, "").length < 10) throw new Error("Add a valid mobile number to receive direct instructor settlements.");
+  const response = await fetch("https://api.flutterwave.com/v3/subaccounts", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      account_bank: input.bankCode,
+      account_number: input.accountNumber,
+      business_name: input.businessName,
+      business_email: input.email,
+      business_contact: input.businessName,
+      business_mobile: mobile,
+      business_contact_mobile: mobile,
+      country: "NG",
+      split_type: "percentage",
+      split_value: 0.3,
+    }),
+  });
+  const body = await response.json() as { status?: string; data?: { subaccount_id?: string }; message?: string };
+  if (!response.ok || body.status !== "success" || !body.data?.subaccount_id) {
+    throw new Error(body.message || "Flutterwave could not register the instructor's settlement account.");
+  }
+  return body.data.subaccount_id;
+}
+
 export async function initializeFlutterwave(input: {
   email: string; amountNaira: number; reference: string; callbackUrl: string; name: string;
+  subaccountId?: string; platformShareNaira?: number;
 }): Promise<string> {
   const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
   if (!secret) throw new Error("Flutterwave test credentials are not configured.");
@@ -55,6 +90,13 @@ export async function initializeFlutterwave(input: {
       currency: "NGN",
       redirect_url: input.callbackUrl,
       customer: { email: input.email, name: input.name },
+      ...(input.subaccountId ? {
+        subaccounts: [{
+          id: input.subaccountId,
+          transaction_charge_type: "flat",
+          transaction_charge: input.platformShareNaira,
+        }],
+      } : {}),
       customizations: { title: "SkillKonnect", description: "Course or subscription payment" },
     }),
   });
