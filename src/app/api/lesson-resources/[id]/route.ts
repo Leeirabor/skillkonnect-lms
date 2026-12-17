@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { lessonResourceDownload, userBySession } from "@/server/domain";
+import { apiFailure } from "@/server/api-response";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       },
     });
   } catch {
-    return NextResponse.json({ error: "This lesson resource is unavailable or you do not have access." }, { status: 404 });
+    return apiFailure("This lesson resource is unavailable or you do not have access.", "RESOURCE_UNAVAILABLE", 404);
   }
 }

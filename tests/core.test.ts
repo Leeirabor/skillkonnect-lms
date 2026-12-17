@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
 import { asActor, resetDatabaseForTests, sql } from "../src/lib/db.ts";
+import { AppError } from "../src/server/domain.ts";
+import { apiError, apiFailure, apiSuccess } from "../src/server/api-response.ts";
 import { daysLate, latePenalty, recordedGrade, refundDecision, scoreQuiz, vatOf, type QuizQuestion } from "../src/server/rules.ts";
 import { resetSeedForTests } from "../src/server/seed.ts";
 import { applyFlutterwaveTransferEvent, createInstructorPayout, refreshInstructorPayout } from "../src/server/payouts.ts";
@@ -37,7 +39,7 @@ async function fresh() {
   delete process.env.PAYSTACK_SECRET_KEY;
 }
 
-test("late penalty, quiz score and refund rules", () => {
+test("API responses use a consistent success and error envelope", async () => {\n  const success = apiSuccess("Course retrieved successfully.", { id: "123" });\n  assert.equal(success.status, 200);\n  assert.deepEqual(await success.json(), { success: true, message: "Course retrieved successfully.", data: { id: "123" } });\n\n  const paginated = apiSuccess("Courses retrieved successfully.", [], 200, { page: 1, limit: 10, total: 0, totalPages: 0 });\n  assert.deepEqual((await paginated.json()).meta, { page: 1, limit: 10, total: 0, totalPages: 0 });\n\n  const expected = apiError(new AppError("Course not found."));\n  assert.equal(expected.status, 400);\n  assert.deepEqual(await expected.json(), { success: false, message: "Course not found.", error: { code: "REQUEST_ERROR", details: null } });\n\n  const unexpected = apiError(new Error("database password must not leak"), "The request could not be completed.");\n  assert.equal(unexpected.status, 500);\n  assert.deepEqual(await unexpected.json(), { success: false, message: "The request could not be completed.", error: { code: "INTERNAL_SERVER_ERROR", details: null } });\n\n  const disabled = apiFailure("Provider disabled.", "PAYMENT_PROVIDER_DISABLED", 410);\n  assert.equal(disabled.status, 410);\n  assert.deepEqual(await disabled.json(), { success: false, message: "Provider disabled.", error: { code: "PAYMENT_PROVIDER_DISABLED", details: null } });\n});\n\ntest("late penalty, quiz score and refund rules", () => {
   assert.equal(latePenalty(0).percent, 0);
   assert.equal(latePenalty(1).percent, 10);
   assert.equal(latePenalty(3).accepted, true);

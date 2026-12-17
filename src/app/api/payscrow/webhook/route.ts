@@ -1,3 +1,9 @@
+import { apiFailure } from "@/server/api-response";
+
 export async function POST() {
-  return Response.json({ received: false, error: "This payment provider is disabled. Use Flutterwave checkout." }, { status: 410 });
+  return apiFailure(
+    "This payment provider is disabled. Use Flutterwave checkout.",
+    "PAYMENT_PROVIDER_DISABLED",
+    410,
+  );
 }

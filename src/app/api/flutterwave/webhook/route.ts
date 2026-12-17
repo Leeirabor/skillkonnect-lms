@@ -1,12 +1,12 @@
-import { AppError, applyFlutterwaveEvent } from "@/server/domain";
+import { applyFlutterwaveEvent } from "@/server/domain";
+import { apiError, apiSuccess } from "@/server/api-response";
 
 export async function POST(request: Request) {
   const raw = await request.text();
   try {
     await applyFlutterwaveEvent(raw, request.headers.get("verif-hash"));
-    return Response.json({ received: true });
+    return apiSuccess("Payment notification accepted.", { received: true });
   } catch (error) {
-    const message = error instanceof AppError ? error.message : "The payment notice could not be accepted.";
-    return Response.json({ received: false, error: message }, { status: 400 });
+    return apiError(error, "The payment notice could not be accepted.");
   }
 }

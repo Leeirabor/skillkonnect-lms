@@ -27,7 +27,7 @@ async function readable(id: string) {
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const file = await readable(id);
-  if (!file) return new Response("Not found", { status: 404 });
+  if (!file) return apiFailure("Certificate not found.", "CERTIFICATE_NOT_FOUND", 404);
   const format = new URL(request.url).searchParams.get("format") === "pdf" ? "pdf" : "png";
   const artwork = {
     id: file.id,
