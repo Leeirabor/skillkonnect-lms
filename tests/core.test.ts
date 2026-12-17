@@ -12,6 +12,7 @@ import {
   beginCheckout,
   confirmGuardian,
   confirmPaymentReturn,
+  fulfilPayment,
   createCourse,
   createFirstAdmin,
   enrolInCourse,
@@ -220,7 +221,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     const instructorRows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'instructor@example.com'"));
     const instructorId = instructorRows[0]!.id;
     await asActor(service, () => sql(
-      "update users set role = 'instructor', payout_bank_code = '044', payout_account_number = '0123456789', payout_account_name = 'Course Instructor', payout_account_verified_at = now() where id = $1",
+      "update users set role = 'instructor', payout_bank_code = '044', payout_account_number = '0123456789', payout_account_name = 'Course Instructor', payout_account_verified_at = now(), payout_mobile = '08012345678', flutterwave_subaccount_id = 'RS_TEST_INSTRUCTOR' where id = $1",
       [instructorId],
     ));
     const learner = await registerAccount({
@@ -235,6 +236,11 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
       priceNaira: 7500, subscriptionEligible: false, publish: true,
     });
     await asActor(service, () => sql("update courses set instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
+    await assert.rejects(
+      beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" }),
+      /marketplace approval/,
+    );
+    process.env.FLW_MARKETPLACE_APPROVED = "true";
     let transferReference = "";
     let paymentReference = "";
     let paymentAmount = 0;
@@ -260,6 +266,8 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, reference: transferReference, status: providerTransferStatus, fee: 10 } }), { status: 200 });
       }
       if (url.endsWith("/v3/payments")) {
+        const payload = JSON.parse(String(init?.body ?? "{}")) as { subaccounts?: Array<{ id: string; transaction_charge_type: string; transaction_charge: number }> };
+        assert.deepEqual(payload.subaccounts, [{ id: "RS_TEST_INSTRUCTOR", transaction_charge_type: "flat", transaction_charge: 2813 }]);
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
       }
       if (url.includes("/v3/transactions/123456/verify")) {
@@ -272,16 +280,32 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     };
     const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
     paymentReference = checkout.reference;
-    const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number }>("select id, amount_naira from payments where reference = $1", [paymentReference]));
+    const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number; instructor_share: number; platform_share: number; split_subaccount_id: string | null }>("select id, amount_naira, instructor_share, platform_share, split_subaccount_id from payments where reference = $1", [paymentReference]));
     paymentAmount = Number(paymentRows[0]!.amount_naira);
+    assert.equal(Number(paymentRows[0]!.instructor_share), 5250);
+    assert.equal(Number(paymentRows[0]!.platform_share), 2813);
+    assert.equal(paymentRows[0]!.split_subaccount_id, "RS_TEST_INSTRUCTOR");
     const chargeEvent = JSON.stringify({
       event: "charge.completed",
       data: { id: 123456, tx_ref: paymentReference, status: "successful", currency: "NGN", amount: paymentAmount },
     });
     await applyFlutterwaveEvent(chargeEvent, "test_flutterwave_webhook_hash");
-    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string }>(
-      "select id, amount_naira, status from instructor_earnings where payment_id = $1",
+    const splitEarnings = await asActor(service, () => sql<{ id: string }>(
+      "select id from instructor_earnings where payment_id = $1",
       [paymentRows[0]!.id],
+    ));
+    assert.equal(splitEarnings.length, 0);
+
+    // Historical payments created before checkout splitting still use the
+    // legacy payout ledger and can be completed by an administrator.
+    await asActor(service, () => sql(
+      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, instructor_share, platform_share, mode)
+       values ('legacy-payment-1',$1,'PSK-LEGACY-1','Legacy course sale',8063,7500,563,'pending','course',$2,5250,2813,'flutterwave')`,
+      [learnerRows[0]!.id, courseSlug],
+    ));
+    await fulfilPayment("PSK-LEGACY-1");
+    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string }>(
+      "select id, amount_naira, status from instructor_earnings where payment_id = 'legacy-payment-1'",
     ));
     assert.equal(earnedRows.length, 1);
     assert.equal(Number(earnedRows[0]!.amount_naira), 5250);
@@ -327,6 +351,7 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     globalThis.fetch = originalFetch;
     delete process.env.FLW_SECRET_KEY;
     delete process.env.FLW_SECRET_HASH;
+    delete process.env.FLW_MARKETPLACE_APPROVED;
   }
 });
 
