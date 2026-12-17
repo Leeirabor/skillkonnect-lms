@@ -61,6 +61,7 @@ export function CourseView({ slug }: { slug: string }) {
           <p className="text-sm font-semibold">
             {course.level} · {course.duration} · {course.category} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} enrolled
           </p>
+          <p className="text-sm text-muted">{course.ratingCount > 0 ? `Course rating: ★ ${course.rating.toFixed(1)}/5 from ${course.ratingCount} verified learners` : "This course has not been rated yet"}{course.instructorRatingCount > 0 ? ` · Instructor rating: ★ ${course.instructorRating.toFixed(1)}/5` : ""}</p>
           <section className="card stack">
             <h2>What you should be able to do</h2>
             <BulletList items={course.objectives} />
