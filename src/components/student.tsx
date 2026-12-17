@@ -55,17 +55,33 @@ export function Dashboard() {
     .map((course) => ({ course, score: preferenceTerms.reduce((score, term) => score + ([course.title, course.summary, course.category, course.instructorName].some((value) => value.toLowerCase().includes(term)) ? 1 : 0), 0) + (preferredCategories.has(course.category.toLowerCase()) ? 1 : 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 6).map((item) => item.course);
   const suspended = demo.accountStatus === "suspended";
+  const overallProgress = mine.length ? Math.round(mine.reduce((sum, item) => sum + progressPercent(item.courseSlug, demo.completed, demo.curricula), 0) / mine.length) : 0;
+  const completedCourses = mine.filter((item) => progressPercent(item.courseSlug, demo.completed, demo.curricula) === 100).length;
+  const pendingCoursework = mine.reduce((total, item) => {
+    const quizzes = demo.quizList.filter((quiz) => quiz.courseSlug === item.courseSlug);
+    const assignments = demo.assignments.filter((assignment) => assignment.courseSlug === item.courseSlug);
+    return total + quizzes.filter((quiz) => !demo.quizzes[quiz.id]?.passed).length + assignments.filter((assignment) => {
+      const submission = demo.submissions.find((row) => row.assignmentId === assignment.id && row.studentId === demo.viewerId);
+      return !submission || submission.status === "revision_requested";
+    }).length;
+  }, 0);
 
   return (
-    <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Pick up where you left off or discover your next course.">
+    <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Your courses, progress and next steps.">
       <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link><Link className="btn btn-secondary" href="/student/cohorts">Tech cohorts</Link><Link className="btn btn-secondary" href="/student/growth">Career growth</Link><Link className="btn btn-secondary" href="/community">Community</Link></div>
       {demo.viewer.gate === "pending" ? <p className="notice mb-4">A parent or guardian still needs to confirm this account. You can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If they do not confirm within 14 days, the account is deleted.</p> : null}
       {demo.viewer.gate === "revoked" ? <p className="notice notice-bad mb-4">Guardian consent was revoked. Enrolment, payment and coursework stay closed until an administrator records consent again.</p> : null}
       {suspended ? <p className="notice notice-bad mb-4">This account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
+      {mine.length > 0 ? <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Learning overview">
+        <article className="card stack"><p className="text-sm text-muted">Enrolled courses</p><p className="font-display text-2xl font-bold">{mine.length}</p></article>
+        <article className="card stack"><p className="text-sm text-muted">Completed courses</p><p className="font-display text-2xl font-bold">{completedCourses}</p></article>
+        <article className="card stack"><p className="text-sm text-muted">Average progress</p><p className="font-display text-2xl font-bold">{overallProgress}%</p></article>
+        <article className="card stack"><p className="text-sm text-muted">Coursework to do</p><p className="font-display text-2xl font-bold">{pendingCoursework}</p></article>
+      </section> : null}
       {!demo.verified ? <p className="notice mb-4">Confirm your email before you enrol. The link is in your inbox, or it was shown once on the check-email page.</p> : null}
       <div className="stack">
         {mine.length > 0 ? <section className="stack">
-          <h2 className="text-2xl">Your enrolled courses</h2>
+          <h2 className="text-2xl">Continue learning</h2>
           <div className="grid-cards cols-5">
             {mine.map((enrolment) => {
               const course = demo.getCourse(enrolment.courseSlug);

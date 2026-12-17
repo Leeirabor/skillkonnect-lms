@@ -273,9 +273,13 @@ export function Workspace({
           : [
               ["/student", "My courses"],
               ["/catalogue", "Course catalogue"],
+              ["/student/cohorts", "Cohorts"],
+              ["/student/growth", "Career growth"],
               ["/student/certificates", "Certificates"],
               [`/portfolio/${demo.profile.slug || "me"}`, "Portfolio"],
               ["/student/payments", "Payments"],
+              ["/community", "Community"],
+              ["/notifications", "Notifications"],
               ["/profile", "Profile"],
             ];
 
