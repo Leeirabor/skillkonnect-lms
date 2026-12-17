@@ -17,6 +17,7 @@ type UserRow = {
   id: string;
   email: string;
   password_hash: string;
+  google_sub?: string | null;
   name: string;
   role: string;
   status: string;
@@ -140,6 +141,26 @@ export async function loginAccount(input: { email: string; password: string; ip:
   const user = rows[0];
   if (!user || !(await verifyPassword(input.password, user.password_hash))) throw new AppError("That email and password do not match.");
   await audit(user.name, "Logged in", user.email);
+  return saveSession(user.id);
+}
+
+export async function loginWithGoogle(emailInput: string, googleSubject: string) {
+  const email = emailInput.trim().toLowerCase();
+  if (!validEmail(email) || !googleSubject) throw new AppError("Google did not provide a valid account.");
+  await ensureSeed();
+  const rows = await asActor(service, () => sql<{ id: string; name: string; role: string; status: string; google_sub: string | null }>(
+    "select id, name, role, status, google_sub from users where email = $1",
+    [email],
+  ));
+  const user = rows[0];
+  if (!user) throw new AppError("No SkillKonnect account uses this Google email yet. Create an account with your email first.");
+  if (user.status !== "active") throw new AppError("This account is not active. Contact SkillKonnect support.");
+  if (user.google_sub && user.google_sub !== googleSubject) throw new AppError("This account is already linked to a different Google account.");
+  await asActor(service, () => sql(
+    "update users set google_sub = $2, email_verified_at = coalesce(email_verified_at, now()) where id = $1",
+    [user.id, googleSubject],
+  ));
+  await audit(user.name, "Logged in with Google", email);
   return saveSession(user.id);
 }
 
@@ -410,6 +431,25 @@ export async function recordRefund(actorId: string, paymentId: string, billingEr
   return decision.reason;
 }
 
+async function assertPreviousLessonComplete(user: UserRow, lessonId: string, courseSlug: string) {
+  if (user.role === "admin" || user.role === "course_manager" || user.role === "instructor") return;
+  const courseRows = await asActor(service, () => sql<{ formats: unknown }>("select formats from courses where slug = $1", [courseSlug]));
+  const formats = parseJson<string[]>(courseRows[0]?.formats, []);
+  if (!formats.includes("self_paced")) return;
+  const lessons = await asActor(service, () => sql<{ id: string }>(
+    `select l.id from lessons l join modules m on m.id = l.module_id
+     where l.course_slug = $1 order by m.position, l.position`,
+    [courseSlug],
+  ));
+  const index = lessons.findIndex((row) => row.id === lessonId);
+  if (index <= 0) return;
+  const previous = await asActor(service, () => sql(
+    "select lesson_id from lesson_progress where user_id = $1 and lesson_id = $2",
+    [user.id, lessons[index - 1].id],
+  ));
+  if (!previous.length) throw new AppError("Complete the previous lesson before opening this one.");
+}
+
 export async function toggleLesson(userId: string, lessonId: string) {
   const user = await mustUser(userId);
   assertActive(user);
@@ -418,7 +458,10 @@ export async function toggleLesson(userId: string, lessonId: string) {
   await assertEnrolled(user, lesson.course_slug);
   const existing = await asActor(service, () => sql("select lesson_id from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
   if (existing.length) await asActor(service, () => sql("delete from lesson_progress where user_id = $1 and lesson_id = $2", [userId, lessonId]));
-  else await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+  else {
+    await assertPreviousLessonComplete(user, lessonId, lesson.course_slug);
+    await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2)", [userId, lessonId]));
+  }
   await maybeCertify(userId, lesson.course_slug);
 }
 
@@ -607,6 +650,30 @@ export async function saveCoursePrice(actorId: string, slug: string, priceNaira:
   await audit(actor.name, "Updated price", slug);
 }
 
+export async function updateCourseModuleTitle(actorId: string, slug: string, moduleId: string, title: string) {
+  await assertCanEdit(actorId, slug);
+  const clean = title.trim();
+  if (clean.length < 2 || clean.length > 80) throw new AppError("Module title must be between 2 and 80 characters.");
+  const result = await asActor(service, () => sql(
+    "update modules set title = $3 where id = $1 and course_slug = $2 returning id",
+    [moduleId, slug, clean],
+  ));
+  if (!result.length) throw new AppError("That module was not found in this course.");
+}
+
+export async function createCourseModule(actorId: string, slug: string, title: string, week: number) {
+  await assertCanEdit(actorId, slug);
+  const clean = title.trim();
+  if (clean.length < 2 || clean.length > 80) throw new AppError("Module title must be between 2 and 80 characters.");
+  if (!Number.isInteger(week) || week < 1 || week > 52) throw new AppError("Choose a week number from 1 to 52.");
+  const duplicate = await asActor(service, () => sql("select id from modules where course_slug = $1 and week = $2", [slug, week]));
+  if (duplicate.length) throw new AppError("A module already exists for that week. Edit its title instead.");
+  await asActor(service, () => sql(
+    "insert into modules (id, course_slug, title, week, position) values ($1,$2,$3,$4,$5)",
+    [nid(), slug, clean, week, week],
+  ));
+}
+
 export async function addLessonToCourse(actorId: string, slug: string, input: { title: string; objective: string; body: string; moduleId?: string }) {
   await assertCanEdit(actorId, slug);
   if (input.title.trim().length < 3) throw new AppError("Add a lesson title.");
@@ -624,6 +691,21 @@ export async function addLessonToCourse(actorId: string, slug: string, input: { 
   return id;
 }
 
+export async function saveLessonLabGuide(actorId: string, lessonId: string, title: string, stepsText: string) {
+  const lesson = await lessonRow(lessonId);
+  await assertCanEdit(actorId, lesson.course_slug);
+  const cleanTitle = title.trim();
+  const steps = stepsText.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (cleanTitle && steps.length === 0) throw new AppError("Add at least one practical step to the lab guide.");
+  if (cleanTitle.length > 120 || steps.some((step) => step.length > 500) || steps.length > 30) {
+    throw new AppError("Keep the lab guide to 30 steps, with each step under 500 characters.");
+  }
+  await asActor(service, () => sql(
+    "update lessons set lab_title = $2, lab_steps = $3::jsonb where id = $1",
+    [lessonId, cleanTitle, JSON.stringify(steps)],
+  ));
+}
+
 export async function attachLessonVideo(actorId: string, lessonId: string, file: Buffer, filename: string) {
   const lesson = await lessonRow(lessonId);
   await assertCanEdit(actorId, lesson.course_slug);
@@ -638,6 +720,44 @@ export async function attachCourseImage(actorId: string, slug: string, file: Buf
   await asActor(service, () => sql("update courses set image_public_id = $2 where slug = $1", [slug, publicId]));
 }
 
+export async function attachLessonResource(actorId: string, lessonId: string, title: string, fileName: string, mimeType: string, data: Buffer) {
+  const lesson = await lessonRow(lessonId);
+  await assertCanEdit(actorId, lesson.course_slug);
+  const allowed = new Set([
+    "application/pdf",
+    "text/plain",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ]);
+  if (!allowed.has(mimeType)) throw new AppError("Upload a PDF, Word, PowerPoint, Excel or plain-text document.");
+  if (data.byteLength < 1 || data.byteLength > 10 * 1024 * 1024) throw new AppError("Lesson documents must be 10 MB or smaller.");
+  const cleanTitle = title.trim() || fileName.trim();
+  if (!cleanTitle || cleanTitle.length > 120) throw new AppError("Enter a document title under 120 characters.");
+  await asActor(service, () => sql(
+    "insert into lesson_resources (id, lesson_id, course_slug, title, file_name, mime_type, file_data) values ($1,$2,$3,$4,$5,$6,$7)",
+    [nid(), lessonId, lesson.course_slug, cleanTitle, fileName.slice(0, 200), mimeType, data],
+  ));
+}
+
+export async function lessonResourceDownload(userId: string | null, resourceId: string) {
+  if (!userId) throw new AppError("Sign in to download this lesson resource.");
+  const user = await mustUser(userId);
+  assertActive(user);
+  await assertCanStudy(user);
+  const rows = await asActor(service, () => sql<{ course_slug: string; file_name: string; mime_type: string; file_data: Buffer }>(
+    "select course_slug, file_name, mime_type, file_data from lesson_resources where id = $1",
+    [resourceId],
+  ));
+  const resource = rows[0];
+  if (!resource) throw new AppError("Lesson resource not found.");
+  await assertEnrolled(user, resource.course_slug);
+  return resource;
+}
+
 export async function lessonPlayback(userId: string | null, lessonId: string, quality: VideoQuality) {
   const lesson = await lessonRow(lessonId);
   if (!userId) throw new AppError("Sign in to play this lesson.");
@@ -647,10 +767,29 @@ export async function lessonPlayback(userId: string | null, lessonId: string, qu
   if (!previewOnly) {
     await assertCanStudy(user);
     await assertEnrolled(user, lesson.course_slug);
+    await assertPreviousLessonComplete(user, lessonId, lesson.course_slug);
   }
   if (!lesson.video_public_id) return null;
   const provider = lesson.video_provider === "bunny" || lesson.video_provider === "cloudinary-upload" ? lesson.video_provider : "cloudinary";
   return playbackUrl({ provider, publicId: lesson.video_public_id }, quality);
+}
+
+export async function createCourseQuiz(actorId: string, slug: string, title: string, passMark: number, lessonId?: string) {
+  await assertCanEdit(actorId, slug);
+  const cleanTitle = title.trim();
+  if (cleanTitle.length < 3 || cleanTitle.length > 120) throw new AppError("Quiz title must be between 3 and 120 characters.");
+  if (!Number.isInteger(passMark) || passMark < 1 || passMark > 100) throw new AppError("Choose a pass mark from 1 to 100.");
+  if (lessonId) {
+    const lessons = await asActor(service, () => sql("select id from lessons where id = $1 and course_slug = $2", [lessonId, slug]));
+    if (!lessons.length) throw new AppError("That lesson does not belong to this course.");
+  }
+  const id = nid();
+  await asActor(service, () => sql(
+    "insert into quizzes (id, course_slug, title, pass_mark, questions) values ($1,$2,$3,$4,'[]'::jsonb)",
+    [id, slug, cleanTitle, passMark],
+  ));
+  if (lessonId) await asActor(service, () => sql("update lessons set quiz_id = $2 where id = $1", [lessonId, id]));
+  return id;
 }
 
 export async function addQuizQuestion(actorId: string, quizId: string, input: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[] }) {
@@ -670,13 +809,22 @@ export async function addQuizQuestion(actorId: string, quizId: string, input: { 
   await asActor(service, () => sql("update quizzes set questions = $2::jsonb where id = $1", [quizzes[0].id, JSON.stringify(questions)]));
 }
 
-export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number) {
+export async function addAssignmentTask(actorId: string, slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
   await assertCanEdit(actorId, slug);
-  if (title.trim().length < 3) throw new AppError("Add an assignment title.");
+  if (title.trim().length < 3) throw new AppError("Add a title for this practical work.");
+  if (!["assignment", "lab", "capstone"].includes(kind)) throw new AppError("Choose a valid practical work type.");
+  if (kind !== "capstone" && !moduleId) throw new AppError("Select the module for this work.");
+  if (moduleId) {
+    const modules = await asActor(service, () => sql("select id from modules where id = $1 and course_slug = $2", [moduleId, slug]));
+    if (!modules.length) throw new AppError("That module does not belong to this course.");
+  }
+  const lines = instructions.split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) throw new AppError("Add practical instructions.");
   await asActor(service, () =>
     sql(
-      `insert into assignments (id, course_slug, title, objective, instructions, due_days) values ($1,$2,$3,$3,$4::jsonb,$5)`,
-      [nid(), slug, title.trim(), JSON.stringify(instructions.split("\n").map((line) => line.trim()).filter(Boolean)), dueDays],
+      `insert into assignments (id, course_slug, module_id, kind, title, objective, instructions, due_days)
+       values ($1,$2,$3,$4,$5,$5,$6::jsonb,$7)`,
+      [nid(), slug, moduleId ?? null, kind, title.trim(), JSON.stringify(lines), dueDays],
     ),
   );
 }

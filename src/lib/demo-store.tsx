@@ -8,12 +8,17 @@ import {
   cancelAction,
   checkoutAction,
   createCourseAction,
+  createModuleAction,
+  createQuizAction,
   courseImageAction,
   demoRoleAction,
   enrolAction,
   gradeAction,
   guardianPayRequestAction,
+  labGuideAction,
   lessonAction,
+  lessonResourceAction,
+  moduleTitleAction,
   logoutAction,
   passwordAction,
   playbackAction,
@@ -85,9 +90,16 @@ function bind(snapshot: Snapshot, refresh: () => void) {
     savePrice: (slug: string, priceNaira: number, subscriptionEligible: boolean) => run(priceAction(slug, priceNaira, subscriptionEligible)),
     createCourse: (input: { title: string; summary: string; category: string; priceNaira: number; subscriptionEligible: boolean; publish: boolean }) => run(createCourseAction(input)),
     addLesson: (slug: string, moduleId: string, title: string, objective = "", body = "") => run(lessonAction(slug, title, objective, body, moduleId)),
+    renameModule: (slug: string, moduleId: string, title: string) => run(moduleTitleAction(slug, moduleId, title)),
+    createModule: (slug: string, title: string, week: number) => run(createModuleAction(slug, title, week)),
+    saveLabGuide: (lessonId: string, title: string, steps: string) => run(labGuideAction(lessonId, title, steps)),
     uploadCourseImage: async (slug: string, file: File) => {
       const form = new FormData(); form.set("file", file);
       const result = await courseImageAction(slug, form); if (result.ok) refresh(); return result;
+    },
+    uploadLessonResource: async (lessonId: string, file: File, title: string) => {
+      const form = new FormData(); form.set("file", file); form.set("title", title);
+      const result = await lessonResourceAction(lessonId, form); if (result.ok) refresh(); return result;
     },
     uploadVideo: async (lessonId: string, file: File) => {
       const form = new FormData();
@@ -97,8 +109,9 @@ function bind(snapshot: Snapshot, refresh: () => void) {
       return result;
     },
     playback: (lessonId: string, quality: "480" | "720") => playbackAction(lessonId, quality),
+    createQuiz: (slug: string, title: string, passMark: number, lessonId?: string) => run(createQuizAction(slug, title, passMark, lessonId)),
     addQuestion: (quizId: string, prompt: string, kind: "multiple_choice" | "true_false") => run(questionAction(quizId, prompt, kind)),
-    addTask: (slug: string, title: string, instructions: string, dueDays: number) => run(taskAction(slug, title, instructions, dueDays)),
+    addTask: (slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") => run(taskAction(slug, title, instructions, dueDays, moduleId, kind)),
     setCourseStatus: (slug: string, status: string) => run(statusAction(slug, status)),
     addApplication: (areas: string, outline: string, termsAccepted: boolean) => run(applyAction(areas, outline, termsAccepted)),
     setApplication: (id: string, status: string, note: string) => run(applicationAction(id, status, note)),

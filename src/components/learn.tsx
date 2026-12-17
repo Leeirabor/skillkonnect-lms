@@ -73,10 +73,16 @@ function Outline({ slug }: { slug: string }) {
               const done = demo.completed.includes(lesson.id);
               return (
                 <li key={lesson.id}>
-                  <Link className="flex min-h-11 items-center justify-between gap-2 py-1" href={`/learn/${slug}/${lesson.id}`}>
-                    <span>{lesson.title}</span>
-                    <span className="text-sm text-muted">{done ? "Done" : lesson.kind}</span>
-                  </Link>
+                  {lesson.locked ? (
+                    <span className="flex min-h-11 items-center justify-between gap-2 py-1 text-muted" aria-disabled="true">
+                      <span>{lesson.title}</span><span className="text-sm">Locked</span>
+                    </span>
+                  ) : (
+                    <Link className="flex min-h-11 items-center justify-between gap-2 py-1" href={`/learn/${slug}/${lesson.id}`}>
+                      <span>{lesson.title}</span>
+                      <span className="text-sm text-muted">{done ? "Done" : lesson.kind}</span>
+                    </Link>
+                  )}
                 </li>
               );
             })}
@@ -123,13 +129,13 @@ export function CourseHome({ slug }: { slug: string }) {
         </Link>
       </div>
       <section className="stack">
-        <h2 className="text-2xl">Assignments</h2>
+        <h2 className="text-2xl">Assignments and practical projects</h2>
         {mine.map((item) => {
           const submission = demo.submissions.find((row) => row.assignmentId === item.id && row.studentId === demo.viewerId);
           return (
             <Link key={item.id} className="card" href={`/learn/${slug}/assignment/${item.id}`}>
               <span className="font-semibold">{item.title}</span>
-              <span className="mt-1 block text-sm text-muted">{item.due ? `Due ${formatWhen(item.due)}` : `Due ${item.dueDays ?? "a set number of"} days after you enrol`} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
+              <span className="mt-1 block text-sm text-muted">{item.kind === "lab" ? "Guided practical lab" : item.kind === "capstone" ? "Final capstone project" : "Module assignment"} · {item.due ? `Due ${formatWhen(item.due)}` : `Due ${item.dueDays ?? "a set number of"} days after you enrol`} · {submission?.status.replaceAll("_", " ") ?? "Not started"}</span>
             </Link>
           );
         })}
@@ -166,6 +172,18 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
       </div>
     );
   }
+  if (found.lesson.locked) {
+    return (
+      <div className="wrap py-8 stack">
+        <h1 className="text-3xl">{found.lesson.title}</h1>
+        <section className="card stack">
+          <h2>Lesson locked</h2>
+          <p>Complete the previous lesson before moving forward. Your next lesson will unlock automatically.</p>
+          <Link className="btn btn-secondary" href={`/learn/${slug}`}>Back to course</Link>
+        </section>
+      </div>
+    );
+  }
 
   const lesson = found?.lesson;
   const done = lesson ? demo.completed.includes(lesson.id) : false;
@@ -189,18 +207,26 @@ export function Player({ slug, lessonId }: { slug: string; lessonId: string }) {
               {paragraph}
             </p>
           ))}
+          {lesson?.resources.length ? (
+            <section className="card stack">
+              <h2>Lesson documents and downloads</h2>
+              <ul className="bullets">
+                {lesson.resources.map((resource) => (
+                  <li key={resource.id}><a href={"/api/lesson-resources/" + resource.id}>{resource.title} · {resource.fileName}</a></li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {lesson?.lab ? (
             <section className="card stack">
-              <h2>Lab guide</h2>
+              <h2>Guided practical lab</h2>
               <p>{lesson.lab.title}</p>
               <ol className="bullets" style={{ listStyle: "decimal" }}>
                 {lesson.lab.steps.map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>
-              <a className="btn btn-secondary" href={lesson.lab.file} download>
-                Download lab guide
-              </a>
+              {lesson.lab.file ? <a className="btn btn-secondary" href={lesson.lab.file} download>Download lab guide</a> : <p className="hint">Follow these steps and submit your evidence where requested by your instructor.</p>}
             </section>
           ) : null}
           {lesson?.check ? (
@@ -420,6 +446,7 @@ export function AssignmentView({ slug, assignmentId }: { slug: string; assignmen
         <Link href={`/learn/${slug}`}>Back to the course</Link>
       </p>
       <h1 className="text-3xl">{assignment.title}</h1>
+      <p className="hint">{assignment.kind === "lab" ? "Guided practical lab · submit your evidence for instructor review." : assignment.kind === "capstone" ? "Final capstone project." : "Module assignment."}</p>
       <p>{assignment.objective}</p>
       <p className="font-semibold">Status: {(submission?.status ?? "not_started").replaceAll("_", " ")}</p>
       <p>{used} of {limit} submissions used. That is the original submission plus {Math.max(0, limit - 1)} resubmissions.</p>

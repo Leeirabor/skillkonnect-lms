@@ -19,10 +19,11 @@ const homes: Record<string, string> = {
   support_officer: "/support",
 };
 
-export function LoginForm() {
+export function LoginForm({ googleError = "" }: { googleError?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <div className="wrap py-8">
       <div className="mx-auto grid max-w-lg gap-4">
@@ -50,12 +51,20 @@ export function LoginForm() {
           </label>
           <label className="field">
             <span>Password</span>
-            <input name="password" type="password" autoComplete="current-password" required minLength={8} />
+            <div className="flex gap-2">
+              <input className="min-w-0 flex-1" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" required minLength={8} />
+              <button className="btn btn-secondary" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </label>
           {error ? <p className="error" role="alert">{error}</p> : null}
+          {googleError ? <p className="error" role="alert">{googleError}</p> : null}
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? "Please wait" : "Log in"}
           </button>
+          <a className="btn btn-secondary text-center" href="/api/auth/google">Continue with Google</a>
+          <p className="hint">Google sign-in is available for existing SkillKonnect accounts. New learners should create an account first.</p>
           <Link href="/forgot-password">Forgot password</Link>
           <Link href="/signup">Create an account</Link>
         </form>
@@ -78,6 +87,7 @@ export function SignupForm() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [dob, setDob] = useState("");
   const age = ageFromDob(dob);
   const tooYoung = age != null && age < 13;
@@ -193,7 +203,7 @@ export function SignupForm() {
           </label>
           <label className="field">
             <span>Confirm password</span>
-            <input name="confirm" type="password" autoComplete="new-password" required />
+            <input name="confirm" type={showPassword ? "text" : "password"} autoComplete="new-password" required />
           </label>
           <label className="flex min-h-11 items-start gap-3">
             <input className="mt-1 h-5 w-5" name="consent" type="checkbox" />
@@ -288,6 +298,7 @@ export function ResetSent({ link = "" }: { link?: string }) {
 export function ResetPasswordForm({ token }: { token: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <div className="wrap py-8">
       <div className="mx-auto grid max-w-lg gap-4">
@@ -314,7 +325,12 @@ export function ResetPasswordForm({ token }: { token: string }) {
         >
           <label className="field">
             <span>New password</span>
-            <input name="password" type="password" autoComplete="new-password" required minLength={8} />
+            <div className="flex gap-2">
+              <input className="min-w-0 flex-1" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} />
+              <button className="btn btn-secondary" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
           </label>
           <label className="field">
             <span>Confirm password</span>

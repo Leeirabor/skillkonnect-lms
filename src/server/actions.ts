@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonResource, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseModule, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveLessonLabGuide, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -214,6 +214,20 @@ export async function createCourseAction(input: { title: string; summary: string
   }
 }
 
+export async function createModuleAction(slug: string, title: string, week: number) {
+  try {
+    await createCourseModule((await viewer()).id, slug, title, week);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+
+export async function moduleTitleAction(slug: string, moduleId: string, title: string) {
+  try {
+    await updateCourseModuleTitle((await viewer()).id, slug, moduleId, title);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+
 export async function lessonAction(slug: string, title: string, objective: string, body: string, moduleId?: string) {
   try {
     await addLessonToCourse((await viewer()).id, slug, { title, objective, body, moduleId });
@@ -233,6 +247,13 @@ export async function courseImageAction(slug: string, form: FormData) {
   } catch (error) { return fail(error); }
 }
 
+export async function labGuideAction(lessonId: string, title: string, steps: string) {
+  try {
+    await saveLessonLabGuide((await viewer()).id, lessonId, title, steps);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+
 export async function videoAction(lessonId: string, form: FormData) {
   try {
     const file = form.get("file");
@@ -244,6 +265,16 @@ export async function videoAction(lessonId: string, form: FormData) {
   }
 }
 
+export async function lessonResourceAction(lessonId: string, form: FormData) {
+  try {
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false as const, error: "Choose a document." };
+    const title = String(form.get("title") ?? "");
+    await attachLessonResource((await viewer()).id, lessonId, title, file.name, file.type, Buffer.from(await file.arrayBuffer()));
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+
 export async function playbackAction(lessonId: string, quality: "480" | "720") {
   try {
     const url = await lessonPlayback((await viewer()).id, lessonId, quality);
@@ -251,6 +282,13 @@ export async function playbackAction(lessonId: string, quality: "480" | "720") {
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function createQuizAction(slug: string, title: string, passMark: number, lessonId?: string) {
+  try {
+    const id = await createCourseQuiz((await viewer()).id, slug, title, passMark, lessonId);
+    return { ok: true as const, id };
+  } catch (error) { return fail(error); }
 }
 
 export async function questionAction(quizId: string, prompt: string, kind: "multiple_choice" | "true_false") {
@@ -267,9 +305,9 @@ export async function questionAction(quizId: string, prompt: string, kind: "mult
   }
 }
 
-export async function taskAction(slug: string, title: string, instructions: string, dueDays: number) {
+export async function taskAction(slug: string, title: string, instructions: string, dueDays: number, moduleId?: string, kind: "assignment" | "lab" | "capstone" = "assignment") {
   try {
-    await addAssignmentTask((await viewer()).id, slug, title, instructions, dueDays);
+    await addAssignmentTask((await viewer()).id, slug, title, instructions, dueDays, moduleId, kind);
     return { ok: true as const };
   } catch (error) {
     return fail(error);
