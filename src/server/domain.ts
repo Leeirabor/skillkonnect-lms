@@ -1102,7 +1102,7 @@ async function uniqueCertificateId(): Promise<string> {
   return `SK-${new Date().getFullYear()}-${nid()}`;
 }
 
-async function issueToken(userId: string, purpose: string, origin: string, path: string) {
+export async function issueToken(userId: string, purpose: string, origin: string, path: string) {
   const token = randomBytes(32).toString("base64url");
   const hours = purpose === "reset" ? 1 : purpose === "verify" ? 24 : 24 * 14;
   const expires = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
@@ -1119,7 +1119,7 @@ async function consumeToken(token: string, purpose: string) {
   return rows[0].user_id;
 }
 
-async function saveSession(userId: string) {
+export async function saveSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   await asActor(service, () => sql("insert into sessions (id, user_id, token_hash, expires_at) values ($1,$2,$3,$4)", [nid(), userId, sha256(token), expires]));
