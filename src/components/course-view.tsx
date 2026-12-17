@@ -29,7 +29,7 @@ export function CourseView({ slug }: { slug: string }) {
   }
 
   const status = demo.courseStatus[slug] ?? course.status;
-  const staff = demo.realRole !== "student";
+  const staff = demo.signedIn && demo.realRole !== "student";
   const enrolled = demo.enrolments.some((item) => item.studentId === demo.viewerId && item.courseSlug === slug && item.status !== "refunded");
   const modules = demo.curricula[slug] ?? [];
   const preview = modules.flatMap((mod) => mod.lessons).find((lesson) => lesson.preview);
@@ -112,19 +112,19 @@ export function CourseView({ slug }: { slug: string }) {
               <BulletList items={course.boundaries} />
             </section>
           ) : null}
-          <p className="hint">Cohort courses are not open yet. This course is self-paced.</p>
         </div>
         <aside className="stack">
           <div className="card stack">
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
-            {staff ? <p className="notice">You are signed in with a staff account. Course enrolment and purchases are available to student accounts only.</p> : null}
-            {!staff && waiting && preview ? (
+            {staff ? <p className="notice">Student accounts are required to enrol.</p> : null}
+            {!demo.signedIn && !staff ? <div className="stack"><Link className="btn btn-primary" href={"/login?next=" + encodeURIComponent("/courses/" + slug)}>Sign in to enrol</Link><Link className="btn btn-secondary" href={"/signup?next=" + encodeURIComponent("/courses/" + slug)}>Create account</Link></div> : null}
+            {!staff && demo.signedIn && waiting && preview ? (
               <Link className="btn btn-primary" href={`/learn/${slug}/${preview.id}`}>
                 Watch the free preview
               </Link>
             ) : null}
-            {!staff && waiting && course.priceNaira > 0 ? (
+            {!staff && demo.signedIn && waiting && course.priceNaira > 0 ? (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -136,7 +136,7 @@ export function CourseView({ slug }: { slug: string }) {
                 Email a payment link to my guardian
               </button>
             ) : null}
-            {!staff && !waiting && course.priceNaira === 0 ? (
+            {!staff && demo.signedIn && !waiting && course.priceNaira === 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
@@ -157,7 +157,7 @@ export function CourseView({ slug }: { slug: string }) {
                 </button>
               )
             ) : null}
-            {!staff && !waiting && course.priceNaira > 0 ? (
+            {!staff && demo.signedIn && !waiting && course.priceNaira > 0 ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
                   Continue learning
@@ -190,6 +190,19 @@ export function CourseView({ slug }: { slug: string }) {
           </div>
         </aside>
       </div>
+      <section className="mt-10 stack">
+        <h2 className="text-2xl font-bold">Related courses</h2>
+        <div className="grid-cards cols-5">
+          {demo.courses.filter((item) => item.status === "published" && item.slug !== course.slug && item.category === course.category).slice(0, 4).map((item) => (
+            <article key={item.slug} className="card flex min-w-0 flex-col gap-2">
+              <img src={item.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" />
+              <h3 className="text-sm font-semibold">{item.title}</h3>
+              <Link className="btn btn-secondary mt-auto" href={"/courses/" + item.slug}>View course</Link>
+            </article>
+          ))}
+        </div>
+        <Link className="font-semibold text-link" href="/catalogue">Browse all courses</Link>
+      </section>
     </div>
   );
 }
