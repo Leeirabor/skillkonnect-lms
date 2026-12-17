@@ -84,7 +84,7 @@ export function Catalogue() {
           <p className="mt-2">Try another word, or clear the free-only filter. Draft and archived courses stay out of the catalogue.</p>
         </div>
       ) : (
-        <div className="grid-cards cols-3">
+        <div className="grid-cards cols-5">
           {visible.map((course) => {
             return (
               <article key={course.slug} className="course-card group" tabIndex={0} aria-label={course.title + " course details"}>
@@ -99,7 +99,7 @@ export function Catalogue() {
                     <p className="text-xs text-muted">{course.enrolledCount} enrolled · {course.level}</p>
                     <span className="mt-auto text-sm font-semibold text-link">Hover or focus for details ↗</span>
                   </div>
-                  <div className="course-card-face course-card-back card flex flex-col gap-2" aria-hidden="true">
+                  <div className="course-card-face course-card-back card flex flex-col gap-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">{course.category}</p>
                     <h2 className="text-base font-semibold leading-snug">{course.title}</h2>
                     <p className="text-sm">{course.summary}</p>
