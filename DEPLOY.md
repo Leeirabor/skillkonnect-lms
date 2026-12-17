@@ -16,7 +16,6 @@ Use these settings for the existing web service:
 
 Render provides the `PORT` value. The application must bind to `0.0.0.0`.
 
-The current payment and homepage work is kept on `feature/flutterwave-payscrow-homepage`. Do not merge it into `main` or deploy it until the owner approves.
 
 ## Environment variables
 
@@ -29,6 +28,7 @@ Set variables in the Render service's **Environment** page. Never commit real ke
 | `APP_URL` | Public application origin, without a trailing slash (for example, `https://skillkonnect.onrender.com`). |
 | `FLW_SECRET_KEY` | Flutterwave API secret. Use a test key during testing. |
 | `FLW_SECRET_HASH` | The webhook secret hash configured in Flutterwave Dashboard. This is not the API secret key. |
+| `FLW_MARKETPLACE_APPROVED` | Keep `false` until Flutterwave has approved SkillKonnect as a marketplace and confirmed automatic settlement for collection subaccounts. Set `true` only after written approval. |
 | `RESEND_API_KEY` | Optional email delivery key. |
 | `RESEND_FROM` | Optional verified sender address for Resend. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional image and media storage. |
@@ -58,21 +58,29 @@ The application validates the webhook hash and independently verifies each trans
 
 Use Flutterwave test credentials for end-to-end testing. Confirm that both `FLW_SECRET_KEY` and `FLW_SECRET_HASH` belong to the same test account. Do not replace them with live credentials until the owner approves launch.
 
-## Instructor payouts
+## Instructor direct settlement
 
-There is no escrow and no automatic split at checkout. Course payments first settle to SkillKonnect. The application records 70% of the course price (before VAT) as instructor earnings and 30% as SkillKonnect revenue. Subscription revenue belongs to SkillKonnect.
+New eligible instructor course purchases are split during Flutterwave checkout using a collection subaccount registered to the instructor's verified Nigerian bank account.
 
-After a learner earns a course-completion certificate, the instructor's share becomes eligible seven days later. An administrator can approve a payout when the instructor's eligible balance reaches at least ₦5,000. The Flutterwave bank-transfer fee is deducted from the instructor's share.
+- 70% of the course price before VAT is allocated to the instructor.
+- SkillKonnect receives the remaining platform share, including applicable VAT.
+- Subscription payments and Leenkonnect-owned course payments remain with SkillKonnect.
+- Flutterwave settles each subaccount according to its settlement cycle. SkillKonnect does not hold the instructor share for seven days or initiate ordinary instructor transfers.
+- Instructor bank details are verified before a subaccount is registered. The instructor must also provide a mobile contact number.
+- The code fails closed for instructor-led paid courses while `FLW_MARKETPLACE_APPROVED` is not `true`, or when the instructor's subaccount is not configured. It must never silently collect the full amount into SkillKonnect's account instead.
 
-Configure and test Flutterwave bank transfers using test credentials before any live payout. The Flutterwave account must have transfer permissions enabled and the Render service's outbound IP ranges allowlisted. Render's default ranges are shared; if Flutterwave requires dedicated IPs, Render Dedicated IPs require a Pro workspace or you must use another static-egress solution. Subscribe the webhook to both `charge.completed` and `transfer.completed` events; both are handled at the same `/api/flutterwave/webhook` endpoint. Transfers with uncertain outcomes are held for manual reconciliation; check the Flutterwave Dashboard before retrying to avoid duplicate payments.
+**Before enabling this flow:** obtain written Flutterwave approval for SkillKonnect's marketplace/subaccount arrangement; confirm that the merchant account is configured for automatic (not manual) settlement; confirm the 30% platform commission, course VAT, Flutterwave's documented 7.5% VAT on the transaction fee, split fees and CBN stamp-duty treatment with Flutterwave; and test a complete split transaction and both settlement records using test credentials. Flutterwave's split-payment feature requires automatic settlement. Marketplace operators are also responsible for vetting their subaccounts and handling disputes/chargebacks under Flutterwave's marketplace terms.
+
+Historical instructor earnings created before checkout splitting remain in the legacy manual payout queue so they can be reconciled without paying new split transactions twice. Do not process a legacy payout against a payment that already has a Flutterwave split subaccount recorded.
 
 ## Launch checklist
 
 - [ ] Confirm the production database is backed up and migrations are applied.
 - [ ] Confirm all required environment variables are set in Render.
 - [ ] Confirm Flutterwave test checkout, webhook verification and payment fulfilment.
-- [ ] Confirm instructor bank-account resolution and test transfer.
-- [ ] Confirm payout status updates and manual reconciliation.
+- [ ] Obtain Flutterwave's written marketplace/subaccount approval and confirm automatic settlement.
+- [ ] Confirm instructor bank-account resolution and create test subaccounts.
+- [ ] Test 30% / 70% checkout splitting, settlement records, webhook verification, fees, VAT and stamp duty.
 - [ ] Check homepage, catalogue and course images on the deployed preview.
 - [ ] Review legal pages and refund procedures before accepting live payments.
 - [ ] Obtain owner approval before merging to `main`, switching to live Flutterwave keys or enabling real transfers.

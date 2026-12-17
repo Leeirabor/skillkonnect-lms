@@ -481,6 +481,8 @@ export async function loadSnapshot() {
       payoutAccountNumber: user?.payout_account_number ?? "",
       payoutAccountName: user?.payout_account_name ?? "",
       payoutBranchCode: user?.payout_branch_code ?? "",
+      payoutMobile: user?.payout_mobile ?? "",
+      payoutSubaccountReady: Boolean(user?.flutterwave_subaccount_id),
       payoutAccountVerified: Boolean(user?.payout_account_verified_at),
       portfolioPublic: Boolean(user?.portfolio_public),
     },

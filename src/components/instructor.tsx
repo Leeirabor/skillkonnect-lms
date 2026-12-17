@@ -627,13 +627,13 @@ export function Earnings() {
   const gross = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amountNaira, 0);
   const instructorShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.instructorShare, 0);
   const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
-  const nextEligibility = demo.earnings.filter((item) => item.status === "pending" && item.eligibleOn).map((item) => item.eligibleOn).sort()[0];
-  const payoutLabel = nextEligibility ? formatWhen(nextEligibility) : "Not scheduled yet";
+  const vatCollected = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.vatNaira, 0);
+  const platformCommission = platformShare - vatCollected;
   const instructorCourses = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   const instructorRating = instructorCourses[0]?.instructorRating ?? 0;
   const instructorRatingCount = instructorCourses[0]?.instructorRatingCount ?? 0;
   return (
-    <Workspace title="Earnings" lede="Individual course purchases only. 70% is recorded for the instructor and 30% for SkillKonnect. Subscriptions are not split.">
+    <Workspace title="Earnings" lede="Course purchases split at checkout: 70% of net price to the instructor and 30% commission plus applicable VAT to SkillKonnect. Subscriptions are not split.">
       <div className="stack">
         <PriceNote />
         <p className="hint">Your instructor rating: {instructorRatingCount > 0 ? `★ ${instructorRating.toFixed(1)}/5 from ${instructorRatingCount} verified course ratings` : "No ratings yet"}</p>
@@ -647,27 +647,35 @@ export function Earnings() {
             <p className="font-display text-3xl">{naira(instructorShare)}</p>
           </article>
           <article className="card">
-            <h2 className="text-base">SkillKonnect {SPLIT.platformPercent}%</h2>
-            <p className="font-display text-3xl">{naira(platformShare)}</p>
+            <h2 className="text-base">SkillKonnect commission ({SPLIT.platformPercent}%)</h2>
+            <p className="font-display text-3xl">{naira(platformCommission)}</p>
+          </article>
+          <article className="card">
+            <h2 className="text-base">Course VAT</h2>
+            <p className="font-display text-3xl">{naira(vatCollected)}</p>
           </article>
         </section>
         <section className="card stack">
-          <h2>Instructor payout status</h2>
-          <p className="hint">Payouts become eligible 7 days after a learner earns a course-completion certificate. They are processed monthly, with a ₦5,000 minimum balance.</p>
-          <div className="rounded-xl bg-surface p-3"><p className="text-sm text-muted">Next payout eligibility</p><p className="font-display text-2xl">{payoutLabel}</p><p className="hint">This is the earliest recorded earnings eligibility date, not a guaranteed transfer date. Payouts are initiated by SkillKonnect after the minimum balance is met.</p></div>
-          {demo.payouts.length === 0 ? <p>No payouts have been processed yet.</p> : null}
-          {demo.payouts.map((item) => (
-            <article key={item.id} className="border-t pt-3">
-              <p><strong>{naira(item.grossAmount)}</strong> · {item.status}</p>
-              <p className="hint">Transfer {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference}</p>
-              {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
-            </article>
-          ))}
-          <Link className="btn btn-secondary" href="/profile">Manage payout bank account</Link>
+          <h2>Direct instructor settlement</h2>
+          <p>For new eligible course purchases, Flutterwave applies the 70% instructor / 30% SkillKonnect split during checkout. Your share is sent to your registered bank account according to the Flutterwave settlement cycle. The recorded instructor share is before Flutterwave processing fees, 7.5% VAT on the transaction fee, and any applicable stamp duty. SkillKonnect does not hold or manually release these new earnings.</p>
+          <p className="hint">Flutterwave settlement account: <strong>{demo.profile.payoutSubaccountReady ? "Configured" : "Not configured"}</strong>. {demo.profile.payoutSubaccountReady ? "Keep your bank details up to date." : "Add and verify your bank details. Direct settlement activation depends on Flutterwave marketplace approval."}</p>
+          <Link className="btn btn-secondary" href="/profile">Manage settlement bank account</Link>
+          {demo.payouts.length > 0 ? (
+            <details className="border-t pt-3">
+              <summary className="cursor-pointer font-semibold">Historical manual payouts</summary>
+              {demo.payouts.map((item) => (
+                <article key={item.id} className="border-t pt-3">
+                  <p><strong>{naira(item.grossAmount)}</strong> · {item.status} · {formatDate(item.date)}</p>
+                  <p className="hint">Transfer {naira(item.transferAmount)} · fee {naira(item.transferFee)} · {item.reference}</p>
+                  {item.failureReason ? <p className="error">{item.failureReason}</p> : null}
+                </article>
+              ))}
+            </details>
+          ) : null}
         </section>
         {demo.earnings.length > 0 ? (
           <section className="card stack">
-            <h2>Course earnings ledger</h2>
+            <h2>Historical earnings awaiting manual settlement</h2>
             {demo.earnings.map((item) => (
               <div key={item.id} className="border-t pt-3">
                 <p><strong>{item.description}</strong> · {naira(item.amountNaira)}</p>
@@ -683,7 +691,7 @@ export function Earnings() {
             <li key={item.id} className="card">
               <p className="font-semibold">{item.description}</p>
               <p>
-                Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · platform {naira(item.platformShare)} · {item.status}
+                Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · SkillKonnect commission {naira(item.platformShare - item.vatNaira)} · VAT {naira(item.vatNaira)} · {item.status}
               </p>
               <p className="hint">
                 {item.reference} · {item.mode === "simulated" ? "Simulated. No money moved." : "Flutterwave"}
