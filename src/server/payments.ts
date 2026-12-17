@@ -65,7 +65,7 @@ export async function createFlutterwaveSubaccount(input: {
       business_contact_mobile: mobile,
       country: "NG",
       split_type: "percentage",
-      split_value: 0.7,
+      split_value: 0.3,
     }),
   });
   const body = await response.json() as { status?: string; data?: { subaccount_id?: string }; message?: string };
