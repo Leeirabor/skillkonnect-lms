@@ -90,7 +90,7 @@ export function Catalogue() {
               <article key={course.slug} className="course-card group" tabIndex={0} aria-label={course.title + " course details"}>
                 <div className="course-card-inner">
                   <div className="course-card-face course-card-front card flex flex-col gap-2">
-                    <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-32 w-full rounded-lg object-cover" />
+                    <img src={course.imageUrl ?? (course.slug.includes("cyber") ? "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=900&q=80" : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=900&q=80")} alt={course.title + " course"} className="h-32 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
                     <div className="flex flex-wrap gap-1">
                       {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
                       {course.formats.includes("self_paced") ? <span className="badge badge-muted">Self-paced</span> : null}
