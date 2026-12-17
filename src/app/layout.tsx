@@ -3,6 +3,7 @@ import { DemoBar, Footer, Header } from "@/components/shell";
 import { DemoProvider } from "@/lib/demo-store";
 import { loadSnapshot } from "@/server/snapshot";
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Inter, Manrope } from "next/font/google";
 import "./globals.css";
 
@@ -33,27 +34,35 @@ export const viewport: Viewport = {
 
 export const dynamic = "force-dynamic";
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+async function SnapshotApp({ children }: { children: React.ReactNode }) {
   const snapshot = await loadSnapshot();
+  return (
+    <DemoProvider snapshot={snapshot}>
+      <div className="flex min-h-screen flex-col">
+        <div className="no-print sticky top-0 z-40">
+          <DemoBar />
+          <Header />
+        </div>
+        <div id="content" className="flex flex-1 flex-col">
+          {children}
+        </div>
+        <Footer />
+        <CookieBanner />
+      </div>
+    </DemoProvider>
+  );
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-GB" className={`${inter.variable} ${manrope.variable}`}>
       <body>
         <a className="skip" href="#content">
           Skip to content
         </a>
-        <DemoProvider snapshot={snapshot}>
-          <div className="flex min-h-screen flex-col">
-            <div className="no-print sticky top-0 z-40">
-              <DemoBar />
-              <Header />
-            </div>
-            <div id="content" className="flex flex-1 flex-col">
-              {children}
-            </div>
-            <Footer />
-            <CookieBanner />
-          </div>
-        </DemoProvider>
+        <Suspense fallback={<div className="wrap py-8"><div className="card" role="status">Loading SkillKonnect…</div></div>}>
+          <SnapshotApp>{children}</SnapshotApp>
+        </Suspense>
       </body>
     </html>
   );
