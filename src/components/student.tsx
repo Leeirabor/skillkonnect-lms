@@ -352,7 +352,7 @@ export function Profile() {
         onSubmit={async (event) => {
           event.preventDefault();
           const result = await demo.updateProfile({ name: profile.name, location: profile.location, bio: profile.bio, portfolioPublic: profile.portfolioPublic, payoutBankCode: profile.payoutBankCode, payoutAccountNumber: profile.payoutAccountNumber, payoutBranchCode: profile.payoutBranchCode, payoutMobile: profile.payoutMobile });
-          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode, payoutMobile: result.payoutMobile, payoutSubaccountReady: result.payoutSubaccountReady }); setSaved(result.payoutSubaccountReady ? "Profile saved. Flutterwave direct-settlement account is ready." : "Profile saved. Direct instructor settlement will activate after Flutterwave marketplace approval."); } else setSaved(result.error);
+          if (result.ok) { setProfile({ ...profile, payoutAccountName: result.payoutAccountName, payoutAccountVerified: result.payoutAccountVerified, payoutBranchCode: result.payoutBranchCode, payoutMobile: result.payoutMobile, payoutSubaccountReady: result.payoutSubaccountReady }); setSaved(result.payoutSubaccountReady ? "Profile saved. Flutterwave direct-settlement account is ready." : result.payoutAccountVerified ? "Profile saved. Direct instructor settlement is pending Flutterwave marketplace approval." : "Profile saved."); } else setSaved(result.error);
         }}
       >
         <label className="field">
@@ -374,7 +374,7 @@ export function Profile() {
             <p className="hint">Flutterwave verifies this Nigerian bank account so 70% of each eligible course purchase can be split directly to you at checkout. Your bank details are not shown publicly.</p>
             <label className="field">
               <span>Mobile number</span>
-              <input type="tel" inputMode="tel" maxLength={16} value={profile.payoutMobile} onChange={(event) => setProfile({ ...profile, payoutMobile: event.target.value })} placeholder="e.g. 08012345678" required />
+              <input type="tel" inputMode="tel" maxLength={16} value={profile.payoutMobile} onChange={(event) => setProfile({ ...profile, payoutMobile: event.target.value })} placeholder="e.g. 08012345678" />
               <span className="hint">Used by Flutterwave for your settlement subaccount contact details.</span>
             </label>
             <label className="field">
