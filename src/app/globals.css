@@ -880,3 +880,16 @@ a.btn-on-dark-ghost:hover {
   .split { display: flex; flex-direction: column; }
   .split > aside { order: -1; }
 }
+
+
+/* Course grids: two compact cards on phones and four on desktop. */
+@media (max-width: 719px) {
+  .grid-cards.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cards.cols-5 > .card { min-width: 0; padding: .65rem; gap: .5rem; }
+  .grid-cards.cols-5 > .card img { height: 5.5rem; }
+  .grid-cards.cols-5 > .card h3 { font-size: .88rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .grid-cards.cols-5 > .card .btn { min-height: 2.35rem; padding: .4rem .5rem; font-size: .78rem; }
+}
+@media (min-width: 960px) {
+  .grid-cards.cols-5 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
