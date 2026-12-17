@@ -6,7 +6,7 @@ import { Workspace } from "@/components/shell";
 import { refunds } from "@/lib/copy";
 import { useRecentCourses } from "@/lib/recent-courses";
 import { useDemo } from "@/lib/demo-store";
-import { formatDate, formatWhen, naira } from "@/lib/format";
+import { formatDate, naira } from "@/lib/format";
 import { nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useEffect, useState } from "react";
