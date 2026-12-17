@@ -702,7 +702,7 @@ function LessonVideo({ lessonId, email, hasVideo, minutes }: { lessonId: string;
           {email}
         </p>
         {url ? (
-          <video className="h-full w-full" src={url} controls playsInline preload="metadata" />
+          <video className="h-full w-full" src={url} controls playsInline preload="none" />
         ) : (
           <div className="player-ui">
             <p className="max-w-xs text-sm text-white">

@@ -119,7 +119,7 @@ export function CourseQueue() {
                 {course.priceNaira === 0 ? <span className="badge badge-free">Free</span> : <span className="badge badge-outline">{naira(course.priceNaira)}</span>}
               </div>
               <h2>{course.title}</h2>
-              <p className="hint">{course.category} · {course.instructorName} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} registered</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" /> : null}
+              <p className="hint">{course.category} · {course.instructorName} · {course.enrolledCount} {course.enrolledCount === 1 ? "student" : "students"} registered</p>              {course.imageUrl ? <img src={course.imageUrl} alt={course.title + " course cover"} className="h-36 w-full max-w-sm rounded-xl object-cover" loading="lazy" decoding="async" /> : null}
               <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
