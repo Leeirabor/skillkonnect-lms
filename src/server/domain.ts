@@ -747,6 +747,7 @@ export async function lessonResourceDownload(userId: string | null, resourceId: 
   if (!userId) throw new AppError("Sign in to download this lesson resource.");
   const user = await mustUser(userId);
   assertActive(user);
+  await assertCanStudy(user);
   const rows = await asActor(service, () => sql<{ course_slug: string; file_name: string; mime_type: string; file_data: Buffer }>(
     "select course_slug, file_name, mime_type, file_data from lesson_resources where id = $1",
     [resourceId],
