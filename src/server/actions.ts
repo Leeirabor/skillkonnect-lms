@@ -2,7 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createInstructorPayout, listFlutterwaveBanks, listFlutterwaveBranches, manuallyReconcileInstructorPayout, refreshInstructorPayout, rejectInstructorEarnings } from "@/server/payouts";
-import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
+import { AppError, addAssignmentTask, addDiscussionPost, addDiscussionReply, addLessonToCourse, addQuizQuestion, addSupportRequest, applyToTeach, attachCourseImage, attachLessonVideo, beginCheckout, cancelRenewal, changePassword, confirmGuardian, createCourse, createCourseQuiz, createFirstAdmin, destroySession, enrolInCourse, gradeAttempt, lessonPlayback, loginAccount, payAsGuardian, recordRefund, registerAccount, requestGuardianPayment, requestPasswordReset, resetPassword, revokeCertificate, revokeConsent, saveCoursePrice, saveCourseSummary, saveSettings, setApplicationStatus, setCertificateListed, setCourseStatus, setSupportStatus, setUserAccount, submitAssignmentWork, submitQuizAttempt, toggleLesson, updateProfile, updateCourseModuleTitle, userBySession, verifyEmailToken } from "@/server/domain";
 
 const baseCookie = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
 
@@ -265,6 +265,13 @@ export async function playbackAction(lessonId: string, quality: "480" | "720") {
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function createQuizAction(slug: string, title: string, passMark: number, lessonId?: string) {
+  try {
+    const id = await createCourseQuiz((await viewer()).id, slug, title, passMark, lessonId);
+    return { ok: true as const, id };
+  } catch (error) { return fail(error); }
 }
 
 export async function questionAction(quizId: string, prompt: string, kind: "multiple_choice" | "true_false") {
