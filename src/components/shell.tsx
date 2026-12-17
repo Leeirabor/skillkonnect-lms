@@ -64,8 +64,11 @@ export function Header() {
   const pathname = usePathname();
   const demo = useDemo();
   const [menuPath, setMenuPath] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const open = menuPath === pathname;
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => { setAvatarFailed(false); }, [demo.profile.avatarUrl]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -93,9 +96,12 @@ export function Header() {
           <Link href="/apply" className="nav-link">
             Teach
           </Link>
+          {account ? <Link href="/notifications" className="nav-link ml-1" aria-label={`Notifications, ${demo.unreadNotificationCount} unread`}>
+            Notifications{demo.unreadNotificationCount > 0 ? <span className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{demo.unreadNotificationCount}</span> : null}
+          </Link> : null}
           {account ? (
             <Link href={account.href} className="ml-2 inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-line bg-surface font-semibold text-sm text-inherit no-underline" aria-label="Open your profile" title={account.label}>
-              {demo.profile.avatarUrl ? <img src={demo.profile.avatarUrl} alt="" className="h-full w-full object-cover" /> : <span>{initials}</span>}
+              {demo.profile.avatarUrl && !avatarFailed ? <img key={demo.profile.avatarUrl} src={demo.profile.avatarUrl} alt="" className="h-full w-full object-cover" onError={() => setAvatarFailed(true)} /> : <span>{initials}</span>}
             </Link>
           ) : (
             <Link href="/login" className="btn btn-primary ml-2">
@@ -131,6 +137,7 @@ export function Header() {
           <Link href="/apply" className="nav-link" onClick={() => setMenuPath(null)}>
             Teach
           </Link>
+          {account ? <Link href="/notifications" className="nav-link" onClick={() => setMenuPath(null)}>Notifications{demo.unreadNotificationCount > 0 ? ` (${demo.unreadNotificationCount} new)` : ""}</Link> : null}
           {account ? (
             <Link href={account.href} className="nav-link" onClick={() => setMenuPath(null)}>
               {account.label}
