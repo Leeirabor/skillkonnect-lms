@@ -654,7 +654,7 @@ export async function gradeAttempt(actorId: string, submissionId: string, decisi
   await asActor(service, () => sql("update submissions set status = $2 where id = $1", [submissionId, decision]));
   if (decision === "graded") await maybeCertify(row.user_id, row.course_slug);
   await audit(actor.name, decision === "graded" ? "Graded submission" : "Requested revision", submissionId);
-  await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your instructor has graded your submission." : "Your instructor has requested a revision to your submission.", href: "/student" });
+  await notifyUser(row.user_id, { kind: "grade", title: decision === "graded" ? "Assignment graded" : "Revision requested", message: decision === "graded" ? "Your course team has graded your submission." : "Your course team has requested a revision to your submission.", href: "/student" });
 }
 
 async function canModerateCourseDiscussion(user: UserRow, slug: string) {
