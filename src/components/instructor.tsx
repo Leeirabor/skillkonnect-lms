@@ -627,11 +627,13 @@ export function Earnings() {
   const gross = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.amountNaira, 0);
   const instructorShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.instructorShare, 0);
   const platformShare = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.platformShare, 0);
+  const vatCollected = sales.filter((item) => item.status === "paid").reduce((sum, item) => sum + item.vatNaira, 0);
+  const platformCommission = platformShare - vatCollected;
   const instructorCourses = demo.courses.filter((course) => course.instructorId === demo.viewerId);
   const instructorRating = instructorCourses[0]?.instructorRating ?? 0;
   const instructorRatingCount = instructorCourses[0]?.instructorRatingCount ?? 0;
   return (
-    <Workspace title="Earnings" lede="Individual course purchases only. 70% is recorded for the instructor and 30% for SkillKonnect. Subscriptions are not split.">
+    <Workspace title="Earnings" lede="Course purchases split at checkout: 70% of net price to the instructor and 30% commission plus applicable VAT to SkillKonnect. Subscriptions are not split.">
       <div className="stack">
         <PriceNote />
         <p className="hint">Your instructor rating: {instructorRatingCount > 0 ? `★ ${instructorRating.toFixed(1)}/5 from ${instructorRatingCount} verified course ratings` : "No ratings yet"}</p>
@@ -645,13 +647,17 @@ export function Earnings() {
             <p className="font-display text-3xl">{naira(instructorShare)}</p>
           </article>
           <article className="card">
-            <h2 className="text-base">SkillKonnect {SPLIT.platformPercent}%</h2>
-            <p className="font-display text-3xl">{naira(platformShare)}</p>
+            <h2 className="text-base">SkillKonnect commission ({SPLIT.platformPercent}%)</h2>
+            <p className="font-display text-3xl">{naira(platformCommission)}</p>
+          </article>
+          <article className="card">
+            <h2 className="text-base">VAT collected</h2>
+            <p className="font-display text-3xl">{naira(vatCollected)}</p>
           </article>
         </section>
         <section className="card stack">
           <h2>Direct instructor settlement</h2>
-          <p>For new eligible course purchases, Flutterwave applies the 70% instructor / 30% SkillKonnect split during checkout. Your share is sent to your registered bank account according to Flutterwave's settlement cycle. SkillKonnect does not hold or manually release these new earnings.</p>
+          <p>For new eligible course purchases, Flutterwave applies the 70% instructor / 30% SkillKonnect split during checkout. Your share is sent to your registered bank account according to Flutterwave's settlement cycle. The recorded instructor share is before any applicable Flutterwave processing or stamp-duty charges. SkillKonnect does not hold or manually release these new earnings.</p>
           <p className="hint">Flutterwave settlement account: <strong>{demo.profile.payoutSubaccountReady ? "Configured" : "Not configured"}</strong>. {demo.profile.payoutSubaccountReady ? "Keep your bank details up to date." : "Add and verify your bank details. Direct settlement activation depends on Flutterwave marketplace approval."}</p>
           <Link className="btn btn-secondary" href="/profile">Manage settlement bank account</Link>
           {demo.payouts.length > 0 ? (
@@ -685,7 +691,7 @@ export function Earnings() {
             <li key={item.id} className="card">
               <p className="font-semibold">{item.description}</p>
               <p>
-                Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · platform {naira(item.platformShare)} · {item.status}
+                Gross {naira(item.amountNaira)} · instructor {naira(item.instructorShare)} · SkillKonnect commission {naira(item.platformShare - item.vatNaira)} · VAT {naira(item.vatNaira)} · {item.status}
               </p>
               <p className="hint">
                 {item.reference} · {item.mode === "simulated" ? "Simulated. No money moved." : "Flutterwave"}
