@@ -723,6 +723,24 @@ export async function lessonPlayback(userId: string | null, lessonId: string, qu
   return playbackUrl({ provider, publicId: lesson.video_public_id }, quality);
 }
 
+export async function createCourseQuiz(actorId: string, slug: string, title: string, passMark: number, lessonId?: string) {
+  await assertCanEdit(actorId, slug);
+  const cleanTitle = title.trim();
+  if (cleanTitle.length < 3 || cleanTitle.length > 120) throw new AppError("Quiz title must be between 3 and 120 characters.");
+  if (!Number.isInteger(passMark) || passMark < 1 || passMark > 100) throw new AppError("Choose a pass mark from 1 to 100.");
+  if (lessonId) {
+    const lessons = await asActor(service, () => sql("select id from lessons where id = $1 and course_slug = $2", [lessonId, slug]));
+    if (!lessons.length) throw new AppError("That lesson does not belong to this course.");
+  }
+  const id = nid();
+  await asActor(service, () => sql(
+    "insert into quizzes (id, course_slug, title, pass_mark, questions) values ($1,$2,$3,$4,'[]'::jsonb)",
+    [id, slug, cleanTitle, passMark],
+  ));
+  if (lessonId) await asActor(service, () => sql("update lessons set quiz_id = $2 where id = $1", [lessonId, id]));
+  return id;
+}
+
 export async function addQuizQuestion(actorId: string, quizId: string, input: { prompt: string; kind: "multiple_choice" | "true_false"; correctId: string; choices: { id: string; text: string }[] }) {
   if (input.prompt.trim().length < 5) throw new AppError("Write the question.");
   const quizzes = await asActor(service, () => sql<{ id: string; course_slug: string; questions: unknown }>("select id, course_slug, questions from quizzes where id = $1", [quizId]));
