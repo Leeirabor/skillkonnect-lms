@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { formatDate, formatWhen } from "@/lib/format";
-import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction, updateCohortSessionAction } from "@/server/cohort-actions";
+import { formatDate } from "@/lib/format";
+import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction, updateCohortSessionAction, createCohortSessionAction } from "@/server/cohort-actions";
 
 type Cohort = {
   id:string; name:string; courseSlug:string; courseTitle:string; description:string; status:string;
@@ -14,7 +15,8 @@ type Cohort = {
 type Staff = {id:string;name:string;role:string};
 type Roster = {cohortId:string;studentId:string;name:string};
 type Attendance = {sessionId:string;studentId:string;status:string;note:string};
-export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;notes:string}[];roster:Roster[];attendance:Attendance[]};staff?:Staff[]}) {
+export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;timezone:string;notes:string}[];roster:Roster[];attendance:Attendance[]};staff?:Staff[]}) {
+  const router=useRouter();
   const [busy,start]=useTransition();
   const [message,setMessage]=useState("");
   const [attendanceValues,setAttendanceValues]=useState<Record<string,string>>({});
@@ -26,6 +28,23 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
   async function join(id:string){start(async()=>{const r=await joinCohortAction(id);setMessage(r.ok?"You have joined the cohort.":r.error||"Could not join.");});}
   async function assign(id:string){start(async()=>{const r=await assignCohortStaffAction(id,instructors[id]||"",managers[id]||"");setMessage(r.ok?"Cohort staff saved.":r.error||"Could not assign staff.");});}
   async function mark(sessionId:string,studentId:string){const key=sessionId+":"+studentId;start(async()=>{const r=await markCohortAttendanceAction(sessionId,studentId,attendanceValues[key]||"present");setMessage(r.ok?"Attendance saved.":r.error||"Could not save attendance.");});}
+
+  function createSession(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const form=event.currentTarget;
+    const values=new FormData(form);
+    start(async()=>{
+      const r=await createCohortSessionAction({
+        cohortId:String(values.get("cohortId")||""),title:String(values.get("title")||""),
+        startsAtLocal:String(values.get("startsAtLocal")||""),durationMinutes:Number(values.get("durationMinutes")||90),
+        location:String(values.get("location")||"Online"),sessionType:String(values.get("sessionType")||"live"),
+        meetingUrl:String(values.get("meetingUrl")||""),notes:String(values.get("notes")||""),
+      });
+      setMessage(r.ok?"Session created and learners notified.":r.error||"Could not create session.");
+      if(r.ok){form.reset();router.refresh();}
+    });
+  }
+
   async function saveSession(id:string,currentUrl:string,currentNotes:string){const v=sessionValues[id]||{url:currentUrl,notes:currentNotes};start(async()=>{const r=await updateCohortSessionAction(id,v.url,v.notes);setMessage(r.ok?"Session details saved.":r.error||"Could not save session.");});}
   return <div className="stack">
     {message?<p className="notice" role="status">{message}</p>:null}
@@ -43,7 +62,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
           <p>Enrolled: {c.learnerCount}/{c.capacity}</p><p>Instructor: {c.instructorName||"Awaiting assignment"}</p>
           <p>Timezone: {c.timezone}</p><p>Sessions planned: {c.sessionCount}</p>
         </div>
-        <div><p className="font-semibold text-sm">Weekly schedule</p><ul className="list-disc pl-5 text-sm">{c.schedule.map((s,i)=><li key={i}>{s.day} · {s.time} WAT · {s.durationMinutes} minutes</li>)}</ul></div>
+        <div><p className="font-semibold text-sm">Weekly schedule</p><ul className="list-disc pl-5 text-sm">{c.schedule.map((s,i)=><li key={i}>{s.day} · {s.time} ({c.timezone}) · {s.durationMinutes} minutes</li>)}</ul></div>
         <div className="flex flex-wrap gap-2">
           <Link className="btn btn-secondary" href={`/courses/${c.courseSlug}`}>View course</Link>
           {data.role==="student"&&!c.joined&&c.status==="active"?<button className="btn btn-primary" disabled={busy} onClick={()=>join(c.id)}>Join cohort</button>:null}
@@ -57,8 +76,24 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
         </div>:null}
       </article>)}
     </section>
-    <section className="stack"><h2 className="text-xl">Upcoming sessions</h2>
-      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{formatWhen(s.startsAt)} – {formatWhen(s.endsAt)}</p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3 stack"><p className="font-semibold text-sm">Session details</p><label className="field"><span>Secure meeting URL (HTTPS)</span><input type="url" placeholder="https://" value={sessionValues[s.id]?.url??s.meetingUrl} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:e.target.value,notes:v[s.id]?.notes??s.notes}}))}/></label><label className="field"><span>Session notes</span><textarea value={sessionValues[s.id]?.notes??s.notes} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:v[s.id]?.url??s.meetingUrl,notes:e.target.value}}))}/></label><button className="btn btn-secondary" disabled={busy} onClick={()=>saveSession(s.id,s.meetingUrl,s.notes)}>Save session details</button></div>:null}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled for the selected cohorts.</p>}
+
+    {["admin","course_manager","instructor"].includes(data.role)?<section className="card stack">
+      <div><h2 className="text-xl">Schedule a live session</h2><p className="hint">Create a dated class, workshop, assessment or office hour for one of your cohorts.</p></div>
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={createSession}>
+        <label className="field sm:col-span-2"><span>Cohort</span><select name="cohortId" required defaultValue=""><option value="" disabled>Select a cohort</option>{data.cohorts.map(cohort=><option key={cohort.id} value={cohort.id}>{cohort.name}</option>)}</select></label>
+        <label className="field sm:col-span-2"><span>Session title</span><input name="title" required minLength={3} maxLength={160} placeholder="e.g. Introduction to SQL"/></label>
+        <label className="field"><span>Date and start time</span><input name="startsAtLocal" type="datetime-local" required/></label>
+        <label className="field"><span>Duration (minutes)</span><input name="durationMinutes" type="number" min="15" max="480" defaultValue="90" required/></label>
+        <label className="field"><span>Session type</span><select name="sessionType" defaultValue="live"><option value="live">Live class</option><option value="workshop">Workshop</option><option value="assessment">Assessment</option><option value="office_hours">Office hours</option></select></label>
+        <label className="field"><span>Location</span><input name="location" defaultValue="Online" maxLength={160}/></label>
+        <label className="field sm:col-span-2"><span>Meeting link (HTTPS, optional)</span><input name="meetingUrl" type="url" placeholder="https://meet.google.com/..."/></label>
+        <label className="field sm:col-span-2"><span>Notes for learners (optional)</span><textarea name="notes" rows={2} maxLength={1000} placeholder="Preparation, topics or materials to bring."/></label>
+        <div className="sm:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy||data.cohorts.length===0}>{busy?"Saving…":"Create session"}</button></div>
+      </form>
+    </section>:null}
+
+    <section className="stack"><h2 className="text-xl">{data.role==="student"?"My cohort timetable":"Cohort timetable and sessions"}</h2>
+      {data.sessions.length?data.sessions.map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:s.timezone}).format(new Date(s.startsAt))} – {new Intl.DateTimeFormat("en-NG",{timeStyle:"short",timeZone:s.timezone}).format(new Date(s.endsAt))} <span className="hint">({s.timezone})</span></p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3 stack"><p className="font-semibold text-sm">Session details</p><label className="field"><span>Secure meeting URL (HTTPS)</span><input type="url" placeholder="https://" value={sessionValues[s.id]?.url??s.meetingUrl} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:e.target.value,notes:v[s.id]?.notes??s.notes}}))}/></label><label className="field"><span>Session notes</span><textarea value={sessionValues[s.id]?.notes??s.notes} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:v[s.id]?.url??s.meetingUrl,notes:e.target.value}}))}/></label><button className="btn btn-secondary" disabled={busy} onClick={()=>saveSession(s.id,s.meetingUrl,s.notes)}>Save session details</button></div>:null}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled yet. Your cohort timetable will appear here once sessions are added.</p>}
     </section>
   </div>;
 }
