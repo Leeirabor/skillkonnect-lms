@@ -62,7 +62,7 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
           <p>Enrolled: {c.learnerCount}/{c.capacity}</p><p>Instructor: {c.instructorName||"Awaiting assignment"}</p>
           <p>Timezone: {c.timezone}</p><p>Sessions planned: {c.sessionCount}</p>
         </div>
-        <div><p className="font-semibold text-sm">Weekly schedule</p><ul className="list-disc pl-5 text-sm">{c.schedule.map((s,i)=><li key={i}>{s.day} · {s.time} WAT · {s.durationMinutes} minutes</li>)}</ul></div>
+        <div><p className="font-semibold text-sm">Weekly schedule</p><ul className="list-disc pl-5 text-sm">{c.schedule.map((s,i)=><li key={i}>{s.day} · {s.time} ({c.timezone}) · {s.durationMinutes} minutes</li>)}</ul></div>
         <div className="flex flex-wrap gap-2">
           <Link className="btn btn-secondary" href={`/courses/${c.courseSlug}`}>View course</Link>
           {data.role==="student"&&!c.joined&&c.status==="active"?<button className="btn btn-primary" disabled={busy} onClick={()=>join(c.id)}>Join cohort</button>:null}

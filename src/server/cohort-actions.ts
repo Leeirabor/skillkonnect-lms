@@ -34,7 +34,7 @@ export async function loadCohortHub() {
     [user.role, user.id],
   ));
   const sessions = rows.length ? await asActor(service, () => sql<Record<string, unknown>>(
-    `select s.*, c.name as cohort_name, c.timezone from cohort_sessions s join cohorts c on c.id=s.cohort_id
+    `select s.*, c.name as cohort_name from cohort_sessions s join cohorts c on c.id=s.cohort_id
      where c.id = any($1::text[]) and ($2 in ('admin','course_manager') or ($2='instructor' and c.instructor_id=$3)
        or exists(select 1 from enrolments e where e.cohort_id=c.id and e.user_id=$3 and e.status in ('active','completed')))
      order by s.starts_at`,
@@ -76,7 +76,7 @@ export async function loadCohortHub() {
       id: String(row.id), cohortId: String(row.cohort_id), cohortName: String(row.cohort_name),
       title: String(row.title), startsAt: new Date(String(row.starts_at)).toISOString(),
       endsAt: new Date(String(row.ends_at)).toISOString(), location: String(row.location || "Online"),
-      meetingUrl: String(row.meeting_url || ""), sessionType: String(row.session_type), timezone: String(row.timezone || "Africa/Lagos"),
+      meetingUrl: String(row.meeting_url || ""), sessionType: String(row.session_type),
       notes: String(row.notes || ""),
     })),
   };
@@ -354,39 +354,6 @@ export async function saveAccessibilityPreferencesAction(lowBandwidth:boolean,pr
   }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not save preferences."};}
 }
 
-
-
-export async function createCohortSessionAction(input:{cohortId:string;title:string;startsAtLocal:string;durationMinutes:number;location:string;sessionType:string;meetingUrl:string;notes:string}){
-  try{
-    const user=await viewer();
-    if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("Only cohort staff can create sessions.");
-    const title=input.title.trim();
-    if(title.length<3||title.length>160) throw new AppError("Session title must be between 3 and 160 characters.");
-    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.startsAtLocal)) throw new AppError("Choose a valid session date and time.");
-    const duration=Number(input.durationMinutes);
-    if(!Number.isInteger(duration)||duration<15||duration>480) throw new AppError("Session duration must be between 15 minutes and 8 hours.");
-    if(input.meetingUrl.trim()&&!/^https:\/\//i.test(input.meetingUrl.trim())) throw new AppError("Meeting links must use HTTPS.");
-    if(!["live","workshop","assessment","office_hours"].includes(input.sessionType)) throw new AppError("Choose a valid session type.");
-    const cohort=await asActor(service,()=>sql<{id:string;name:string;timezone:string;instructor_id:string|null;manager_id:string|null}>(
-      "select id,name,timezone,instructor_id,manager_id from cohorts where id=$1",[input.cohortId],
-    ));
-    if(!cohort.length) throw new AppError("Cohort not found.");
-    if(user.role==="instructor"&&cohort[0].instructor_id!==user.id) throw new AppError("You are not assigned to this cohort.");
-    if(user.role==="course_manager"&&cohort[0].manager_id!==user.id) throw new AppError("You are not assigned to manage this cohort.");
-    const id=nid();
-    await asActor(service,()=>sql(
-      `insert into cohort_sessions(id,cohort_id,title,starts_at,ends_at,meeting_url,location,session_type,notes)
-       values($1,$2,$3,($4::timestamp at time zone $5),(($4::timestamp at time zone $5)+($6::int*interval '1 minute')),$7,$8,$9,$10)`,
-      [id,input.cohortId,title,input.startsAtLocal,cohort[0].timezone,duration,input.meetingUrl.trim().slice(0,1000),input.location.trim().slice(0,160)||"Online",input.sessionType,input.notes.trim().slice(0,1000)],
-    ));
-    const learners=await asActor(service,()=>sql<{user_id:string}>(
-      "select user_id from enrolments where cohort_id=$1 and status in ('active','completed')",[input.cohortId],
-    ));
-    await Promise.all(learners.map(learner=>notifyUser(learner.user_id,{kind:"session",title:"New cohort session scheduled",message:`${title} has been added to ${cohort[0].name}.`,href:"/student/cohorts"})));
-    await audit(user.name,"Created cohort session",`${cohort[0].name}: ${title}`);
-    return {ok:true as const};
-  }catch(error){return {ok:false as const,error:error instanceof Error?error.message:"Could not create session."};}
-}
 
 export async function updateCohortSessionAction(sessionId:string,meetingUrl:string,notes:string){
   try{
