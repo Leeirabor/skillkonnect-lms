@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";\nimport { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction, updateCohortSessionAction, createCohortSessionAction } from "@/server/cohort-actions";
@@ -15,7 +16,8 @@ type Staff = {id:string;name:string;role:string};
 type Roster = {cohortId:string;studentId:string;name:string};
 type Attendance = {sessionId:string;studentId:string;status:string;note:string};
 export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];sessions:{id:string;cohortId:string;cohortName:string;title:string;startsAt:string;endsAt:string;location:string;meetingUrl:string;sessionType:string;timezone:string;notes:string}[];roster:Roster[];attendance:Attendance[]};staff?:Staff[]}) {
-  const router=useRouter();\n  const [busy,start]=useTransition();
+  const router=useRouter();
+  const [busy,start]=useTransition();
   const [message,setMessage]=useState("");
   const [attendanceValues,setAttendanceValues]=useState<Record<string,string>>({});
   const [sessionValues,setSessionValues]=useState<Record<string,{url:string;notes:string}>>({});
@@ -42,7 +44,8 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
       if(r.ok){form.reset();router.refresh();}
     });
   }
-\n  async function saveSession(id:string,currentUrl:string,currentNotes:string){const v=sessionValues[id]||{url:currentUrl,notes:currentNotes};start(async()=>{const r=await updateCohortSessionAction(id,v.url,v.notes);setMessage(r.ok?"Session details saved.":r.error||"Could not save session.");});}
+
+  async function saveSession(id:string,currentUrl:string,currentNotes:string){const v=sessionValues[id]||{url:currentUrl,notes:currentNotes};start(async()=>{const r=await updateCohortSessionAction(id,v.url,v.notes);setMessage(r.ok?"Session details saved.":r.error||"Could not save session.");});}
   return <div className="stack">
     {message?<p className="notice" role="status">{message}</p>:null}
     <div className="grid gap-3 sm:grid-cols-2">
@@ -88,7 +91,8 @@ export function CohortHub({data,staff=[]}:{data:{role:string;cohorts:Cohort[];se
         <div className="sm:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy||data.cohorts.length===0}>{busy?"Saving…":"Create session"}</button></div>
       </form>
     </section>:null}
-\n    <section className="stack"><h2 className="text-xl">{data.role==="student"?"My cohort timetable":"Cohort timetable and sessions"}</h2>
+
+    <section className="stack"><h2 className="text-xl">{data.role==="student"?"My cohort timetable":"Cohort timetable and sessions"}</h2>
       {(data.role==="student"?data.sessions.filter(s=>new Date(s.endsAt).getTime()>=Date.now()):data.sessions).length?(data.role==="student"?data.sessions.filter(s=>new Date(s.endsAt).getTime()>=Date.now()):data.sessions).map(s=><article key={s.id} className="card"><p className="font-semibold">{s.title} · {s.cohortName}</p><p className="text-sm">{new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:s.timezone}).format(new Date(s.startsAt))} – {new Intl.DateTimeFormat("en-NG",{timeStyle:"short",timeZone:s.timezone}).format(new Date(s.endsAt))} <span className="hint">({s.timezone})</span></p><p className="hint">{s.location}. {s.notes}</p>{s.meetingUrl?<a className="btn btn-secondary mt-2" href={s.meetingUrl} target="_blank" rel="noreferrer">Open meeting</a>:<p className="hint mt-2">Meeting link will be shared by the assigned instructor.</p>}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3 stack"><p className="font-semibold text-sm">Session details</p><label className="field"><span>Secure meeting URL (HTTPS)</span><input type="url" placeholder="https://" value={sessionValues[s.id]?.url??s.meetingUrl} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:e.target.value,notes:v[s.id]?.notes??s.notes}}))}/></label><label className="field"><span>Session notes</span><textarea value={sessionValues[s.id]?.notes??s.notes} onChange={e=>setSessionValues(v=>({...v,[s.id]:{url:v[s.id]?.url??s.meetingUrl,notes:e.target.value}}))}/></label><button className="btn btn-secondary" disabled={busy} onClick={()=>saveSession(s.id,s.meetingUrl,s.notes)}>Save session details</button></div>:null}{["admin","course_manager","instructor"].includes(data.role)?<div className="mt-3 border-t border-line pt-3"><p className="font-semibold text-sm">Attendance register</p>{data.roster.filter(p=>p.cohortId===s.cohortId).map(p=>{const key=s.id+":"+p.studentId;const current=data.attendance.find(a=>a.sessionId===s.id&&a.studentId===p.studentId)?.status||"unmarked";return <div className="flex flex-wrap items-center gap-2 py-2" key={p.studentId}><span className="min-w-32 flex-1 text-sm">{p.name} · {current}</span><select aria-label={"Attendance for "+p.name} value={attendanceValues[key]||"present"} onChange={e=>setAttendanceValues(v=>({...v,[key]:e.target.value}))}><option value="present">Present</option><option value="late">Late</option><option value="absent">Absent</option><option value="excused">Excused</option></select><button className="btn btn-secondary" disabled={busy} onClick={()=>mark(s.id,p.studentId)}>Save</button></div>})}{!data.roster.some(p=>p.cohortId===s.cohortId)?<p className="hint">No enrolled learners yet.</p>:null}</div>:null}</article>):<p className="hint">No sessions are scheduled yet. Your cohort timetable will appear here once sessions are added.</p>}
     </section>
   </div>;

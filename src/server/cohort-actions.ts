@@ -362,10 +362,10 @@ export async function createCohortSessionAction(input:{cohortId:string;title:str
     if(!["admin","course_manager","instructor"].includes(user.role)) throw new AppError("Only cohort staff can create sessions.");
     const title=input.title.trim();
     if(title.length<3||title.length>160) throw new AppError("Session title must be between 3 and 160 characters.");
-    if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(input.startsAtLocal)) throw new AppError("Choose a valid session date and time.");
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(input.startsAtLocal)) throw new AppError("Choose a valid session date and time.");
     const duration=Number(input.durationMinutes);
     if(!Number.isInteger(duration)||duration<15||duration>480) throw new AppError("Session duration must be between 15 minutes and 8 hours.");
-    if(input.meetingUrl.trim()&&!/^https:\\/\\//i.test(input.meetingUrl.trim())) throw new AppError("Meeting links must use HTTPS.");
+    if(input.meetingUrl.trim()&&!/^https:\/\//i.test(input.meetingUrl.trim())) throw new AppError("Meeting links must use HTTPS.");
     if(!["live","workshop","assessment","office_hours"].includes(input.sessionType)) throw new AppError("Choose a valid session type.");
     const cohort=await asActor(service,()=>sql<{id:string;name:string;timezone:string;instructor_id:string|null;manager_id:string|null}>(
       "select id,name,timezone,instructor_id,manager_id from cohorts where id=$1",[input.cohortId],
