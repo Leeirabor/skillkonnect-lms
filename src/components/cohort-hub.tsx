@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";\nimport { useRouter } from "next/navigation";
 import Link from "next/link";
-import { formatDate, formatWhen } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { joinCohortAction, updateCohortStatusAction, assignCohortStaffAction, markCohortAttendanceAction, updateCohortSessionAction, createCohortSessionAction } from "@/server/cohort-actions";
 
 type Cohort = {
