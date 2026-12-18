@@ -83,7 +83,7 @@ export function Dashboard() {
                 </div>
                 <h3 className="text-base">{course.title}</h3>
                 <Progress value={progress} />
-                <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{next ? "Continue learning" : "Review course"}</Link>
+                <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{progress < 100 ? "Continue learning" : "Review course"}</Link>
               </article>;
             })}
           </div>
