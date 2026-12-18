@@ -11,20 +11,6 @@ import { nextLesson, progressPercent } from "@/lib/learning";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-function accessBadges(enrolment: { access: string; cohortId?: string }, priceNaira: number) {
-  const badges: { label: string; tone: string }[] = [];
-  if (priceNaira === 0) badges.push({ label: "Free", tone: "badge-free" });
-  if (enrolment.access === "purchase") badges.push({ label: "Lifetime", tone: "badge-outline" });
-  if (enrolment.access === "subscription") badges.push({ label: "Subscription", tone: "badge-outline" });
-  if (enrolment.cohortId || enrolment.access === "cohort") badges.push({ label: "Cohort", tone: "badge-outline" });
-  if (badges.length === 0) badges.push({ label: "Enrolled", tone: "badge-muted" });
-  return badges.map((badge) => (
-    <span key={badge.label} className={`badge ${badge.tone}`}>
-      {badge.label}
-    </span>
-  ));
-}
-
 function accessPhrase(enrolment: { access: string; cohortId?: string }) {
   const parts: string[] = [];
   if (enrolment.access === "free") parts.push("Free");
@@ -86,40 +72,17 @@ export function Dashboard() {
             {mine.map((enrolment) => {
               const course = demo.getCourse(enrolment.courseSlug);
               const next = nextLesson(enrolment.courseSlug, demo.completed, demo.curricula);
-              const courseQuizzes = demo.quizList.filter((quiz) => quiz.courseSlug === enrolment.courseSlug);
-              const courseAssignments = demo.assignments.filter((assignment) => assignment.courseSlug === enrolment.courseSlug);
-              const attemptedQuizCount = courseQuizzes.filter((quiz) => Boolean(demo.quizzes[quiz.id])).length;
-              const submittedAssignmentCount = courseAssignments.filter((assignment) => demo.submissions.some((item) => item.assignmentId === assignment.id && item.studentId === demo.viewerId && item.attempts.length > 0)).length;
               if (!course) return null;
+              const progress = progressPercent(enrolment.courseSlug, demo.completed, demo.curricula);
+              const status = progress >= 100 ? "Completed" : progress > 0 ? "In progress" : "Not started";
               return <article key={enrolment.id} className="card stack">
-                <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-28 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
-                <div className="flex flex-wrap gap-1">{accessBadges(enrolment, course.priceNaira)}</div>
+                <img src={course.imageUrl ?? "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=700&q=75"} alt="" className="h-24 w-full rounded-lg object-cover" loading="lazy" decoding="async" />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted">{status}</span>
+                  {enrolment.cohortId || enrolment.access === "cohort" ? <span className="badge badge-outline">Cohort</span> : null}
+                </div>
                 <h3 className="text-base">{course.title}</h3>
-                <Progress value={progressPercent(enrolment.courseSlug, demo.completed, demo.curricula)} />
-                {(courseQuizzes.length > 0 || courseAssignments.length > 0) ? <p className="text-xs text-muted">Quizzes attempted: {attemptedQuizCount}/{courseQuizzes.length} · Assignments submitted: {submittedAssignmentCount}/{courseAssignments.length}</p> : null}
-                {(courseQuizzes.length > 0 || courseAssignments.length > 0) ? (
-                  <div className="stack border-t pt-3">
-                    <h4 className="text-sm font-semibold">Coursework status</h4>
-                    {courseQuizzes.map((quiz) => {
-                      const attempt = demo.quizzes[quiz.id];
-                      return <div key={quiz.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link href={`/learn/${course.slug}/quiz/${quiz.id}`}>{quiz.title}</Link>
-                        <span className="text-muted">{attempt ? `${attempt.best ?? attempt.scorePercent}% · ${attempt.passed ? "Passed" : "Retake needed"}` : "Not attempted"}</span>
-                      </div>;
-                    })}
-                    {courseAssignments.map((assignment) => {
-                      const submission = demo.submissions.find((item) => item.assignmentId === assignment.id && item.studentId === demo.viewerId);
-                      const latest = submission?.attempts.at(-1);
-                      const grade = latest?.grade;
-                      const recorded = typeof grade === "number" ? recordedGrade(grade, latest?.penaltyPercent ?? 0) : null;
-                      const label = !submission ? "Not submitted" : submission.status === "graded" && recorded !== null && recorded < PASS_MARK ? `Resubmit · ${recorded}% / ${PASS_MARK}%` : submission.status === "graded" ? (recorded !== null ? `Graded · ${recorded}%` : "Graded") : submission.status === "revision_requested" ? "Revision requested" : submission.status === "submitted" ? "Awaiting review" : submission.status.replaceAll("_", " ");
-                      return <div key={assignment.id} className="flex items-center justify-between gap-2 text-sm">
-                        <Link href={`/learn/${course.slug}/assignment/${assignment.id}`}>{assignment.title}</Link>
-                        <span className="text-muted">{label}</span>
-                      </div>;
-                    })}
-                  </div>
-                ) : null}
+                <Progress value={progress} />
                 <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{next ? "Continue learning" : "Review course"}</Link>
               </article>;
             })}
