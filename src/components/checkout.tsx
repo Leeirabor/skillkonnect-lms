@@ -32,6 +32,16 @@ export function Checkout({ kind, slug, plan }: { kind?: string; slug?: string; p
     return <div className="wrap py-8 stack"><h1 className="text-2xl">Sign in to continue</h1><p>We’ll return you to checkout after sign-in.</p><Link className="btn btn-primary self-start" href={"/login?next=" + encodeURIComponent(returnTo)}>Sign in</Link><Link className="font-semibold text-link" href={"/signup?next=" + encodeURIComponent(returnTo)}>Create account</Link></div>;
   }
 
+  if (!demo.paidCheckoutEnabled) {
+    return (
+      <div className="wrap py-8 stack">
+        <h1 className="text-3xl">Paid checkout is closed</h1>
+        <p>Free courses remain open. Paid courses and subscriptions will open after Flutterwave live verification and legal sign-off.</p>
+        <Link className="btn btn-primary" href="/catalogue">Browse courses</Link>
+      </div>
+    );
+  }
+
   if (!isSub && !course) {
     return (
       <div className="wrap py-8 stack">

@@ -1,6 +1,7 @@
 "use client";
 
 import { BulletList, Locked, Progress } from "@/components/bits";
+import { WhatsAppCommunityLink } from "@/components/whatsapp-community";
 import { useDemo } from "@/lib/demo-store";
 import { lateRule, PASS_MARK, refunds, videoNote } from "@/lib/copy";
 import { daysLate, formatDate, formatWhen, latePenalty, naira, recordedGrade } from "@/lib/format";
@@ -230,6 +231,7 @@ export function CourseHome({ slug }: { slug: string }) {
         })}
       </section>
       {certificate ? <CourseReviewForm slug={slug} existing={myReview} /> : null}
+      {certificate ? <WhatsAppCommunityLink compact /> : null}
       <Outline slug={slug} />
     </div>
   );

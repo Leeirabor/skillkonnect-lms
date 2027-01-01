@@ -4,7 +4,7 @@ export const TERMS_VERSION = "0.3";
 
 export const SPLIT = { instructorPercent: 70, platformPercent: 30 } as const;
 
-export const WHATSAPP_URL = "https://chat.whatsapp.com/GNdxr8alSaQLvp3H14ovNp?s=cl&p=a&iam=2";
+export const WHATSAPP_URL = "https://chat.whatsapp.com/GNdxr8alSaQLvp3H14ovNp";
 
 export const PRICE_NOTE = "Prices are in naira before VAT. VAT is added at checkout when an administrator has it switched on.";
 

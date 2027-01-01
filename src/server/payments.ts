@@ -94,6 +94,8 @@ export async function initializeFlutterwave(input: {
       redirect_url: input.callbackUrl,
       session_duration: 60,
       customer: { email: input.email, name: input.name },
+      // Do not add Flutterwave fees to the hosted amount. SkillKonnect bears
+      // collection charges; the learner pays only the course or plan price plus VAT.
       ...(input.subaccountId ? {
         subaccounts: [{
           id: input.subaccountId,
@@ -118,8 +120,9 @@ export async function verifyFlutterwaveTransaction(transactionId: string, refere
   if (!response.ok) return false;
   const body = await response.json() as { status?: string; data?: { status?: string; tx_ref?: string; currency?: string; amount?: number; charged_amount?: number } };
   const data = body.data;
+  const charged = data?.charged_amount == null ? Number(data?.amount) : Number(data.charged_amount);
   return body.status === "success" && data?.status === "successful" && data.tx_ref === reference &&
-    data.currency === "NGN" && Number(data.amount) >= amountNaira;
+    data.currency === "NGN" && Number(data.amount) === amountNaira && charged === amountNaira;
 }
 
 export async function initializePayScrow(input: {
@@ -212,4 +215,19 @@ export async function refundPaystack(reference: string): Promise<void> {
     method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify({ transaction: reference }),
   });
   if (!response.ok) throw new Error("Paystack did not accept the refund.");
+}
+
+export async function refundFlutterwave(transactionId: string, amountNaira: number): Promise<void> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) throw new Error("Flutterwave is not configured. The refund cannot be sent.");
+  if (!/^\d+$/.test(transactionId)) throw new Error("This payment has no Flutterwave transaction ID to refund.");
+  const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/refund`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: amountNaira }),
+  });
+  const body = await response.json() as { status?: string; message?: string };
+  if (!response.ok || body.status !== "success") {
+    throw new Error(body.message || "Flutterwave did not accept the refund.");
+  }
 }

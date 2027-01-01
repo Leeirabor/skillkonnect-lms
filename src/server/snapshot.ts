@@ -3,7 +3,8 @@ import { unstable_cache } from "next/cache";
 import type { QuizQuestion } from "@/server/rules";
 import { publicQuestions } from "@/server/rules";
 import { asActor, sql } from "@/lib/db";
-import { accountGate, purgeExpiredTeens, readSettings, userBySession } from "@/server/domain";
+import { accountGate, purgeExpiredTeens, readSettings, remindInstructorIdDeletion, userBySession } from "@/server/domain";
+import { cohortsEnabled, paidCheckoutEnabled } from "@/server/flags";
 import { ensureSeed } from "@/server/seed";
 import { mailConfigured } from "@/server/mail";
 import { paymentsMode } from "@/server/payments";
@@ -54,6 +55,7 @@ function iso(value: unknown): string {
 export async function loadSnapshot() {
   await ensureSeed();
   await purgeExpiredTeens();
+  await remindInstructorIdDeletion();
   const jar = await cookies();
   const token = jar.get("sk_session")?.value ?? "";
   const user = token ? await userBySession(token) : null;
@@ -463,7 +465,7 @@ export async function loadSnapshot() {
         .map((reply) => ({ id: String(reply.id), authorId: String(reply.user_id), body: String(reply.body), createdAt: iso(reply.created_at) })),
     }));
 
-  const cohortRows = user ? await asActor(service, () => sql<Record<string, unknown>>(
+  const cohortRows = user && cohortsEnabled() ? await asActor(service, () => sql<Record<string, unknown>>(
     staff
       ? `select c.*,(select count(*)::int from enrolments e where e.cohort_id=c.id and e.status in ('active','completed')) as learner_count from cohorts c order by c.starts_at`
       : instructor
@@ -652,6 +654,8 @@ export async function loadSnapshot() {
     ],
     settings,
     paymentsMode: paymentsMode(),
+    paidCheckoutEnabled: paidCheckoutEnabled(),
+    cohortsEnabled: cohortsEnabled(),
     videoReady: videoConfigured(),
     mailReady: mailConfigured(),
     metrics: [

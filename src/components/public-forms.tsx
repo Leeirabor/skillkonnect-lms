@@ -513,9 +513,13 @@ export function Pricing() {
             <PriceBreakdown net={plan.priceNaira} />
             <p>{plan.interval}</p>
             <p>{plan.detail}</p>
+            {demo.paidCheckoutEnabled ? (
             <Link className="btn btn-primary" href={`/checkout?kind=subscription&plan=${plan.id}`}>
               Continue with {plan.name.toLowerCase()}
             </Link>
+            ) : (
+            <p className="notice">Paid checkout is closed for now. Free courses remain open.</p>
+            )}
           </article>
         ))}
       </div>
@@ -528,7 +532,7 @@ export function Pricing() {
             </li>
           ))}
         </ul>
-        <p className="hint">IT Support and Cybersecurity Fundamentals are free, so a subscription is not required to start them.</p>
+        <p className="hint">Helpdesk 101 and Cyber 101 are free, so a subscription is not required to start them.</p>
       </section>
       <section className="card stack">
         <h2>Not included</h2>
@@ -540,7 +544,9 @@ export function Pricing() {
 }
 
 export function Faq() {
-  const under18 = useDemo().viewer.under18;
+  const demo = useDemo();
+  const under18 = demo.viewer.under18;
+  const whatsapp = demo.settings.whatsapp || brand.whatsappUrl;
   return (
     <div className="wrap py-8 stack">
       <h1 className="text-3xl">FAQ</h1>
@@ -555,9 +561,9 @@ export function Faq() {
           ))}
         </details>
       ))}
-      {under18 ? <p>The WhatsApp community is hidden on accounts under 18.</p> : (
-        <a className="btn btn-secondary" href={brand.whatsappUrl}>
-          {brand.whatsappLabel}
+      {under18 ? <p>The WhatsApp community is for learners aged 18 and over, and is hidden on accounts under 18.</p> : (
+        <a className="btn btn-secondary" href={whatsapp}>
+          {brand.whatsappLabel} (18+)
         </a>
       )}
       <p className="hint">{PRICE_NOTE}</p>

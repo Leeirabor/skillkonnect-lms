@@ -54,7 +54,7 @@ export function Dashboard() {
 
   return (
     <Workspace title={`Welcome back, ${demo.profile.name.split(" ")[0] || "there"}`} lede="Your courses, progress and next steps.">
-      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link><Link className="btn btn-secondary" href="/student/cohorts">Tech cohorts</Link><Link className="btn btn-secondary" href="/student/growth">Career growth</Link><Link className="btn btn-secondary" href="/community">Community</Link></div>
+      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-primary" href="/catalogue">Browse courses</Link><Link className="btn btn-secondary" href="/student/payments">My enrolments</Link>{demo.cohortsEnabled ? <Link className="btn btn-secondary" href="/student/cohorts">Tech cohorts</Link> : null}<Link className="btn btn-secondary" href="/student/growth">Career growth</Link><Link className="btn btn-secondary" href="/community">Community</Link></div>
       {demo.viewer.gate === "pending" ? <p className="notice mb-4">A parent or guardian still needs to confirm this account. You can browse and watch free previews. Enrolment, quizzes, assignments and discussion stay closed, and only the guardian can pay. If they do not confirm within 14 days, the account is deleted.</p> : null}
       {demo.viewer.gate === "revoked" ? <p className="notice notice-bad mb-4">Guardian consent was revoked. Enrolment, payment and coursework stay closed until an administrator records consent again.</p> : null}
       {suspended ? <p className="notice notice-bad mb-4">This account is suspended, so lessons stay locked until an administrator reactivates it.</p> : null}
@@ -83,7 +83,7 @@ export function Dashboard() {
                 </div>
                 <h3 className="text-base">{course.title}</h3>
                 <Progress value={progress} />
-                <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{next ? "Continue learning" : "Review course"}</Link>
+                <Link className="btn btn-primary mt-auto" href={next ? `/learn/${course.slug}/${next.lesson.id}` : `/learn/${course.slug}`}>{progress < 100 ? "Continue learning" : "Review course"}</Link>
               </article>;
             })}
           </div>
@@ -365,11 +365,11 @@ export function Profile() {
         {demo.realRole === "instructor" ? (
           <section className="card stack">
             <h2>Instructor settlement bank account</h2>
-            <p className="hint">Flutterwave verifies this Nigerian bank account so 70% of each eligible course purchase can be split directly to you at checkout. Your bank details are not shown publicly.</p>
+            <p className="hint">Flutterwave verifies this Nigerian bank account. After a sale, your 70% share is recorded on the payout ledger and paid by an administrator 7 days after the payment is confirmed, once the eligible balance is at least ₦5,000. A refund in that 7-day window cancels the pending payout entry. Your bank details are not shown publicly.</p>
             <label className="field">
               <span>Mobile number</span>
               <input type="tel" inputMode="tel" maxLength={16} value={profile.payoutMobile} onChange={(event) => setProfile({ ...profile, payoutMobile: event.target.value })} placeholder="e.g. 08012345678" />
-              <span className="hint">Used by Flutterwave for your settlement subaccount contact details.</span>
+              <span className="hint">Used if automatic Flutterwave settlement is switched on later. Bank payouts use the verified account above.</span>
             </label>
             <label className="field">
               <span>Bank</span>

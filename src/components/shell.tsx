@@ -196,7 +196,7 @@ export function Footer() {
         <div>
           <h2 className="text-base">Community and teaching</h2>
           <ul className="mt-2 grid gap-1 p-0">
-            {showCommunity ? <li><a href={whatsapp}>WhatsApp community</a></li> : <li>WhatsApp is hidden on accounts under 18.</li>}
+            {showCommunity ? <li><a href={whatsapp}>WhatsApp community (18+)</a></li> : <li>WhatsApp is hidden on accounts under 18.</li>}
             <li><Link href="/apply">Apply to teach</Link></li>
             <li><Link href="/help">Contact support</Link></li>
           </ul>
@@ -235,7 +235,7 @@ export function Workspace({
           ["/instructor", "My courses"],
           ["/instructor/submissions", "Submissions"],
           ["/instructor/students", "Students"],
-          ["/instructor/cohorts", "Cohorts"],
+          ...(demo.cohortsEnabled ? [["/instructor/cohorts", "Cohorts"] as [string, string]] : []),
           ["/instructor/earnings", "Earnings"],
           ["/instructor/portfolio", "Portfolio reviews"],
           ["/notifications", "Notifications"],
@@ -253,7 +253,7 @@ export function Workspace({
             ["/manage/courses", "Course approvals"],
             ["/manage/instructors", "Instructor applications"],
             ["/manage/enrolments", "Enrolments"],
-            ["/manage/cohorts", "Assigned cohorts"],
+            ...(demo.cohortsEnabled ? [["/manage/cohorts", "Assigned cohorts"] as [string, string]] : []),
             ["/manage/submissions", "Submissions to grade"],
             ["/manage/portfolio", "Portfolio reviews"],
             ["/notifications", "Notifications"],
@@ -265,7 +265,7 @@ export function Workspace({
               ["/admin/users", "Users"],
               ["/admin/instructors", "Instructors"],
               ["/admin/courses", "Courses"],
-              ["/admin/cohorts", "Cohort management"],
+              ...(demo.cohortsEnabled ? [["/admin/cohorts", "Cohort management"] as [string, string]] : []),
               ["/admin/enrolments", "Enrolments"],
               ["/admin/transactions", "Transactions"],
               ["/admin/subscriptions", "Subscriptions"],
@@ -280,7 +280,7 @@ export function Workspace({
           : [
               ["/student", "My courses"],
               ["/catalogue", "Course catalogue"],
-              ["/student/cohorts", "Cohorts"],
+              ...(demo.cohortsEnabled ? [["/student/cohorts", "Cohorts"] as [string, string]] : []),
               ["/student/growth", "Career growth"],
               ["/student/certificates", "Certificates"],
               [`/portfolio/${demo.profile.slug || "me"}`, "Portfolio"],

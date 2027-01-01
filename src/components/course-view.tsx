@@ -118,13 +118,14 @@ export function CourseView({ slug }: { slug: string }) {
             <h2>{course.priceNaira === 0 ? "Free" : naira(course.priceNaira)}</h2>
             {course.priceNaira > 0 ? <PriceNote /> : <p className="hint">No payment. Join and start the first lesson.</p>}
             {staff ? <p className="notice">Student accounts are required to enrol.</p> : null}
-            {!demo.signedIn && !staff ? <div className="stack"><Link className="btn btn-primary" href={"/login?next=" + encodeURIComponent("/courses/" + slug)}>Sign in to enrol</Link><Link className="btn btn-secondary" href={"/signup?next=" + encodeURIComponent("/courses/" + slug)}>Create account</Link></div> : null}
+            {!demo.signedIn && !staff && (course.priceNaira === 0 || demo.paidCheckoutEnabled) ? <div className="stack"><Link className="btn btn-primary" href={"/login?next=" + encodeURIComponent("/courses/" + slug)}>Sign in to enrol</Link><Link className="btn btn-secondary" href={"/signup?next=" + encodeURIComponent("/courses/" + slug)}>Create account</Link></div> : null}
+            {!demo.signedIn && !staff && course.priceNaira > 0 && !demo.paidCheckoutEnabled ? <p className="notice">Paid checkout is closed for now. Free courses remain open.</p> : null}
             {!staff && demo.signedIn && waiting && preview ? (
               <Link className="btn btn-primary" href={`/learn/${slug}/${preview.id}`}>
                 Watch the free preview
               </Link>
             ) : null}
-            {!staff && demo.signedIn && waiting && course.priceNaira > 0 ? (
+            {!staff && demo.signedIn && waiting && course.priceNaira > 0 && demo.paidCheckoutEnabled ? (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -136,7 +137,7 @@ export function CourseView({ slug }: { slug: string }) {
                 Email a payment link to my guardian
               </button>
             ) : null}
-            {!staff && demo.signedIn && !waiting && course.formats.includes("cohort") && !enrolled ? <Link className="btn btn-primary" href="/student/cohorts">View cohort options</Link> : null}
+            {!staff && demo.signedIn && !waiting && demo.cohortsEnabled && course.formats.includes("cohort") && !enrolled ? <Link className="btn btn-primary" href="/student/cohorts">View cohort options</Link> : null}
             {!staff && demo.signedIn && !waiting && course.priceNaira === 0 && !course.formats.includes("cohort") ? (
               enrolled ? (
                 <Link className="btn btn-primary" href={`/learn/${slug}`}>
@@ -164,18 +165,26 @@ export function CourseView({ slug }: { slug: string }) {
                   Continue learning
                 </Link>
               ) : (
+                demo.paidCheckoutEnabled ? (
                 <Link className="btn btn-primary" href={`/checkout?kind=course&slug=${slug}`}>
                   Buy this course
                 </Link>
+                ) : (
+                <p className="notice">Paid checkout is closed for now. Free courses remain open.</p>
+                )
               )
             ) : null}
             {message ? <p role="status">{message}</p> : null}
             <p>{course.priceNaira === 0 ? "Access lasts while the course is published." : "A purchase gives lifetime access, even if a subscription ends."}</p>
             {course.owner === "leenkonnect" && course.subscriptionEligible ? (
+              demo.paidCheckoutEnabled ? (
               <p>
                 Included with a SkillKonnect subscription. Subscriptions cover Leenkonnect’s own courses only.{" "}
                 <Link href="/pricing">See monthly and annual plans</Link>. Plans are {naira(demo.plans[0]?.priceNaira ?? 0)} a month and {naira(demo.plans[1]?.priceNaira ?? 0)} a year, before VAT.
               </p>
+              ) : (
+              <p>Subscriptions stay closed while paid checkout is closed. Free courses remain open.</p>
+              )
             ) : (
               <p>Instructor courses are never included in a subscription. They are individual purchases.</p>
             )}
