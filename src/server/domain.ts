@@ -3,7 +3,8 @@ import { PASS_MARK, TERMS_VERSION } from "@/lib/copy";
 import { asActor, sql } from "@/lib/db";
 import { audit, hashPassword, nid, rateLimit, sha256, slugify, validEmail, validPassword, verifyPassword } from "@/server/auth";
 import { mailConfigured, sendEmail } from "@/server/mail";
-import { createFlutterwaveSubaccount, initializeFlutterwave, paymentsMode, refundPaystack, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { createFlutterwaveSubaccount, initializeFlutterwave, paymentsMode, refundFlutterwave, refundPaystack, verifyFlutterwaveSignature, verifyFlutterwaveTransaction, verifyPayScrowSignature, verifyPaystackSignature } from "@/server/payments";
+import { paidCheckoutEnabled, splitCheckoutEnabled } from "@/server/flags";
 import { applyFlutterwaveTransferEvent, listFlutterwaveBanks, listFlutterwaveBranches, resolveFlutterwaveAccount } from "@/server/payouts";
 import { ageYears, daysLate, dueFromEnrolment, latePenalty, priceBand, quizAllowance, recordedGrade, scoreQuiz, vatOf, type AttemptStamp, type QuizQuestion } from "@/server/rules";
 import { ensureSeed } from "@/server/seed";
@@ -234,6 +235,7 @@ export async function enrolInCourse(userId: string, slug: string, origin: string
     await notifyRoles(["admin"], { kind: "enrolment", title: "New course enrolment", message: `${user.name} enrolled in ${course.title}.`, href: "/admin/enrolments" });
     return { status: "enrolled" as const };
   }
+  if (!paidCheckoutEnabled()) throw new AppError("Paid checkout is closed for now. Free courses remain open.");
   if ((await liveSubscription(userId)) && course.subscription_eligible && course.owner === "leenkonnect") {
     await writeEnrolment(userId, slug, "subscription");
     await sendEmail({ to: user.email, subject: `You joined ${course.title}`, text: `Your subscription covers ${course.title}.\n${origin}/learn/${slug}` });
@@ -255,6 +257,9 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
     throw new AppError("Only a parent or guardian can pay while this account is waiting for confirmation.");
   }
   if (gate === "revoked" || gate === "too_young") throw new AppError("This account cannot make a payment.");
+  if (!paidCheckoutEnabled()) {
+    throw new AppError("Paid checkout is closed for now. Free courses remain open.");
+  }
   const settings = await readSettings();
   let net = 0;
   let description = "";
@@ -274,12 +279,11 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
 
   const priced = vatOf(net, settings.vatRate, settings.vatEnabled);
   const mode = paymentsMode();
-  // A marketplace split must never be silently replaced with a payment to the
-  // platform account. Flutterwave must approve the marketplace arrangement first.
-  if (mode === "flutterwave" && input.kind === "course" && instructorId) {
-    if (process.env.FLW_MARKETPLACE_APPROVED?.trim().toLowerCase() !== "true") {
-      throw new AppError("Direct instructor settlement is awaiting Flutterwave marketplace approval. No payment has been taken.");
-    }
+  // Ledger mode collects the full amount into SkillKonnect, then pays the
+  // instructor from the 7-day admin bank-transfer queue. Split checkout stays
+  // in the codebase and runs only when INSTRUCTOR_PAYOUT_MODE=split and
+  // FLW_MARKETPLACE_APPROVED=true.
+  if (mode === "flutterwave" && input.kind === "course" && instructorId && splitCheckoutEnabled()) {
     const instructors = await asActor(service, () => sql<{
       id: string; role: string; name: string; email: string; payout_bank_code: string;
       payout_account_number: string; payout_account_verified_at: string | null;
@@ -295,6 +299,11 @@ export async function beginCheckout(input: { userId: string; kind: "course" | "s
       throw new AppError("This instructor has not completed direct-settlement setup. Please try again after their payout account is verified.");
     }
     subaccountId = instructor.flutterwave_subaccount_id;
+  } else if (mode === "flutterwave" && input.kind === "course" && instructorId && !splitCheckoutEnabled()) {
+    const instructors = await asActor(service, () => sql<{ role: string }>("select role from users where id = $1", [instructorId]));
+    if (instructors[0]?.role !== "instructor") {
+      throw new AppError("This instructor-led course is missing its settlement owner. Please contact support.");
+    }
   }
 
   // Only external-instructor course purchases are split. Leenkonnect-owned
@@ -424,7 +433,10 @@ export async function applyFlutterwaveEvent(raw: string, signature: string | nul
   const rows = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [data.tx_ref]));
   const payment = rows[0];
   if (!payment || payment.mode !== "flutterwave" || data.currency !== "NGN" || Number(data.amount) < Number(payment.amount_naira)) return;
-  if (await verifyFlutterwaveTransaction(String(data.id), data.tx_ref, Number(payment.amount_naira))) await fulfilPayment(data.tx_ref);
+  if (await verifyFlutterwaveTransaction(String(data.id), data.tx_ref, Number(payment.amount_naira))) {
+    await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1 and provider_reference = ''", [data.tx_ref, String(data.id)]));
+    await fulfilPayment(data.tx_ref);
+  }
 }
 
 export async function applyPayScrowEvent(raw: Buffer, timestamp: string | null, signature: string | null) {
@@ -445,7 +457,10 @@ export async function confirmPaymentReturn(reference: string, transactionId = ""
   if (payment.status === "paid") return true;
   if (payment.mode === "flutterwave" && transactionId) {
     const valid = await verifyFlutterwaveTransaction(transactionId, reference, Number(payment.amount_naira));
-    if (valid) await fulfilPayment(reference);
+    if (valid) {
+      await asActor(service, () => sql("update payments set provider_reference = $2 where reference = $1 and (provider_reference = '' or provider_reference = $2)", [reference, transactionId]));
+      await fulfilPayment(reference);
+    }
     return valid;
   }
   if (payment.mode === "payscrow" || payment.mode === "paystack") return false;
@@ -474,8 +489,16 @@ export async function recordRefund(actorId: string, paymentId: string, billingEr
   if (!decision.ok) throw new AppError(decision.reason);
   const refundTotal = Number(payment.amount_naira);
   if (payment.mode === "paystack") await refundPaystack(String(payment.reference));
-  else if (payment.mode === "flutterwave" || payment.mode === "payscrow") throw new AppError("This provider refund must be completed and reconciled with the provider before recording it in SkillKonnect.");
+  else if (payment.mode === "flutterwave") {
+    const transactionId = String(payment.provider_reference ?? "");
+    try {
+      await refundFlutterwave(transactionId, refundTotal);
+    } catch (error) {
+      throw new AppError(error instanceof Error ? error.message : "Flutterwave did not accept the refund.");
+    }
+  } else if (payment.mode === "payscrow") throw new AppError("This provider refund must be completed and reconciled with the provider before recording it in SkillKonnect.");
   await asActor(service, () => sql("update payments set status = 'refunded', refund_reason = $2 where id = $1", [paymentId, decision.reason]));
+  await asActor(service, () => sql("update instructor_earnings set status = 'reversed' where payment_id = $1 and status in ('pending', 'processing')", [paymentId]));
   const payer = await asActor(service, () => sql<{ email: string }>("select email from users where id = $1", [payment.user_id]));
   if (payer[0]) {
     await sendEmail({
@@ -1011,7 +1034,14 @@ export async function setApplicationStatus(actorId: string, applicationId: strin
   if (actor.role !== "admin" && actor.role !== "course_manager") throw new AppError("You cannot review applications.");
   const rows = await asActor(service, () => sql<{ user_id: string }>("select user_id from applications where id = $1", [applicationId]));
   if (!rows[0]) throw new AppError("Application not found.");
-  await asActor(service, () => sql("update applications set status = $2, note = $3 where id = $1", [applicationId, status, note.trim()]));
+  await asActor(service, () => sql(
+    `update applications
+     set status = $2, note = $3,
+         decided_at = case when $2 in ('approved', 'rejected') then coalesce(decided_at, now()) else decided_at end,
+         id_document_delete_on = case when $2 in ('approved', 'rejected') then coalesce(id_document_delete_on, now() + interval '30 days') else id_document_delete_on end
+     where id = $1`,
+    [applicationId, status, note.trim()],
+  ));
   if (status === "approved") await asActor(service, () => sql("update users set role = 'instructor' where id = $1 and role = 'student'", [rows[0].user_id]));
   await audit(actor.name, "Instructor application", `${applicationId} ${status}`);
   await notifyUser(rows[0].user_id, { kind: "application", title: status === "approved" ? "Instructor application approved" : "Instructor application updated", message: status === "approved" ? "Your instructor application has been approved." : `Your instructor application status is now ${status.replaceAll("_", " ")}.`, href: "/profile" });
@@ -1093,7 +1123,7 @@ export async function updateProfile(userId: string, input: { name: string; locat
   if (bankCode || accountNumber) {
     if (!/^\d{3,8}$/.test(bankCode) || !/^\d{10}$/.test(accountNumber)) throw new AppError("Enter a valid Flutterwave bank code and 10-digit Nigerian account number.");
     if (current.role !== "instructor" && current.role !== "admin") throw new AppError("Only approved instructors can add payout bank details.");
-    if (current.role === "instructor" && !/^\+?\d{10,15}$/.test(mobile)) throw new AppError("Enter a valid mobile number for direct instructor settlements.");
+    if (current.role === "instructor" && splitCheckoutEnabled() && !/^\+?\d{10,15}$/.test(mobile)) throw new AppError("Enter a valid mobile number for direct instructor settlements.");
     const selectedBank = (await listFlutterwaveBanks()).find((bank) => bank.code === bankCode);
     if (!selectedBank) throw new AppError("Select a bank supported by Flutterwave.");
     if (selectedBank.hasBranches) {
@@ -1115,7 +1145,7 @@ export async function updateProfile(userId: string, input: { name: string; locat
         throw new AppError("A checkout session is still open for your current bank account. Wait up to 60 minutes before changing settlement details.");
       }
     }
-    if (current.role === "instructor" && process.env.FLW_MARKETPLACE_APPROVED?.trim().toLowerCase() === "true" && (!subaccountId || bankDetailsChanged)) {
+    if (current.role === "instructor" && splitCheckoutEnabled() && (!subaccountId || bankDetailsChanged)) {
       subaccountId = await createFlutterwaveSubaccount({
         bankCode,
         accountNumber,
@@ -1580,9 +1610,41 @@ export async function purgeExpiredTeens() {
     const payments = await asActor(service, () => sql<{ reference: string; mode: string; status: string }>("select reference, mode, status from payments where user_id = $1", [row.id]));
     for (const payment of payments) {
       if (payment.status === "paid" && payment.mode === "paystack") await refundPaystack(payment.reference).catch(() => undefined);
+      if (payment.status === "paid" && payment.mode === "flutterwave") {
+        const tx = await asActor(service, () => sql<{ provider_reference: string; amount_naira: number }>("select provider_reference, amount_naira from payments where reference = $1", [payment.reference]));
+        if (tx[0]?.provider_reference) await refundFlutterwave(tx[0].provider_reference, Number(tx[0].amount_naira)).catch(() => undefined);
+      }
     }
     await asActor(service, () => sql("delete from users where id = $1", [row.id]));
     await audit("SkillKonnect", "Deleted unconfirmed teen account", row.id);
+  }
+}
+
+export async function remindInstructorIdDeletion() {
+  const due = await asActor(service, () =>
+    sql<{ id: string; user_id: string; email: string; name: string }>(
+      `select a.id, a.user_id, u.email, u.name
+       from applications a join users u on u.id = a.user_id
+       where a.id_document_delete_on is not null
+         and a.id_document_reminder_sent_at is null
+         and a.id_document_delete_on <= now() + interval '5 days'
+         and a.id_document_delete_on > now()`,
+    ),
+  );
+  for (const row of due) {
+    await sendEmail({
+      to: row.email,
+      subject: "Instructor ID document deletion reminder",
+      text: `${row.name}, SkillKonnect deletes copies of instructor photo ID documents 30 days after the verification decision. That deletion is due within 5 days. The LMS does not store the ID file itself; this reminder is for the offline record.`,
+    });
+    await notifyRoles(["admin", "course_manager"], {
+      kind: "application",
+      title: "Instructor ID deletion due soon",
+      message: `${row.name}'s instructor ID record is due for deletion within 5 days.`,
+      href: "/admin/instructors",
+    });
+    await asActor(service, () => sql("update applications set id_document_reminder_sent_at = now() where id = $1", [row.id]));
+    await audit("SkillKonnect", "Instructor ID deletion reminder", row.id);
   }
 }
 

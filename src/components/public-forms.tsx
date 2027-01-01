@@ -513,9 +513,13 @@ export function Pricing() {
             <PriceBreakdown net={plan.priceNaira} />
             <p>{plan.interval}</p>
             <p>{plan.detail}</p>
+            {demo.paidCheckoutEnabled ? (
             <Link className="btn btn-primary" href={`/checkout?kind=subscription&plan=${plan.id}`}>
               Continue with {plan.name.toLowerCase()}
             </Link>
+            ) : (
+            <p className="notice">Paid checkout is closed for now. Free courses remain open.</p>
+            )}
           </article>
         ))}
       </div>
@@ -528,7 +532,7 @@ export function Pricing() {
             </li>
           ))}
         </ul>
-        <p className="hint">IT Support and Cybersecurity Fundamentals are free, so a subscription is not required to start them.</p>
+        <p className="hint">Helpdesk 101 and Cyber 101 are free, so a subscription is not required to start them.</p>
       </section>
       <section className="card stack">
         <h2>Not included</h2>

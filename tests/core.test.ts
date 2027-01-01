@@ -14,7 +14,6 @@ import {
   beginCheckout,
   confirmGuardian,
   confirmPaymentReturn,
-  fulfilPayment,
   createCourse,
   createFirstAdmin,
   enrolInCourse,
@@ -22,13 +21,16 @@ import {
   lessonPlayback,
   publicCertificate,
   purgeExpiredTeens,
+  recordRefund,
   registerAccount,
+  remindInstructorIdDeletion,
   revokeCertificate,
   submitAssignmentWork,
   submitQuizAttempt,
   updateProfile,
   verifyEmailToken,
 } from "../src/server/domain.ts";
+import { sendEmail } from "../src/server/mail.ts";
 
 const service = { id: "", role: "service" };
 
@@ -37,6 +39,10 @@ async function fresh() {
   resetSeedForTests();
   delete process.env.RESEND_API_KEY;
   delete process.env.PAYSTACK_SECRET_KEY;
+  delete process.env.FLW_MARKETPLACE_APPROVED;
+  delete process.env.INSTRUCTOR_PAYOUT_MODE;
+  delete process.env.COHORTS_ENABLED;
+  process.env.PAID_CHECKOUT_ENABLED = "true";
 }
 
 test("API responses use a consistent success and error envelope", async () => {
@@ -92,16 +98,16 @@ test("signup, enrolment, quiz, late work, certificate and payment webhook", asyn
   assert.ok(students[0]!.email_verified_at);
   await assert.rejects(() => registerAccount({ name: "Amina Bello", email: "amina@example.com", password: "Student1", consent: true, dateOfBirth: "2000-04-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.9" }));
 
-  const enrolled = await enrolInCourse(studentId, "it-support-helpdesk", "http://localhost");
+  const enrolled = await enrolInCourse(studentId, "helpdesk-101", "http://localhost");
   assert.equal(enrolled.status, "enrolled");
-  const again = await enrolInCourse(studentId, "it-support-helpdesk", "http://localhost");
+  const again = await enrolInCourse(studentId, "helpdesk-101", "http://localhost");
   assert.equal(again.status, "already");
 
-  const lessons = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'it-support-helpdesk'"));
+  const lessons = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'helpdesk-101'"));
   for (const lesson of lessons) {
     await asActor(service, () => sql("insert into lesson_progress (user_id, lesson_id) values ($1,$2) on conflict do nothing", [studentId, lesson.id]));
   }
-  const quizzes = await asActor(service, () => sql<{ id: string; questions: QuizQuestion[] | string }>("select id, questions from quizzes where course_slug = 'it-support-helpdesk'"));
+  const quizzes = await asActor(service, () => sql<{ id: string; questions: QuizQuestion[] | string }>("select id, questions from quizzes where course_slug = 'helpdesk-101'"));
   for (const quiz of quizzes) {
     const questions = typeof quiz.questions === "string" ? (JSON.parse(quiz.questions) as QuizQuestion[]) : quiz.questions;
     const wrong = Object.fromEntries(questions.map((question) => [question.id, "nope"]));
@@ -111,7 +117,7 @@ test("signup, enrolment, quiz, late work, certificate and payment webhook", asyn
     const passed = await submitQuizAttempt(studentId, quiz.id, right);
     assert.equal(passed.passed, true);
   }
-  const tasks = await asActor(service, () => sql<{ id: string }>("select id from assignments where course_slug = 'it-support-helpdesk'"));
+  const tasks = await asActor(service, () => sql<{ id: string }>("select id from assignments where course_slug = 'helpdesk-101'"));
   const admins = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
   for (const task of tasks) {
     await submitAssignmentWork(studentId, task.id, "This is a complete written answer for the practical task.");
@@ -160,7 +166,7 @@ test("signup, enrolment, quiz, late work, certificate and payment webhook", asyn
 test("Flutterwave checkout verifies the provider transaction and fulfils only once", async () => {
   await fresh();
   const originalFetch = globalThis.fetch;
-  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_KEY = "FLWSECK_TEST-flutterwave";
   process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
   try {
     await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
@@ -205,9 +211,12 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
     assert.equal(checkout.mode, "flutterwave");
     assert.equal(checkout.url, "https://checkout.flutterwave.com/test");
     expectedReference = checkout.reference;
-    const pending = await asActor(service, () => sql<{ amount_naira: number; mode: string }>("select amount_naira, mode from payments where reference = $1", [expectedReference]));
+    const pending = await asActor(service, () => sql<{ amount_naira: number; net_naira: number; vat_naira: number; mode: string }>("select amount_naira, net_naira, vat_naira, mode from payments where reference = $1", [expectedReference]));
     expectedAmount = Number(pending[0]!.amount_naira);
     assert.equal(pending[0]!.mode, "flutterwave");
+    assert.equal(Number(pending[0]!.net_naira), 7500);
+    assert.equal(Number(pending[0]!.vat_naira), 563);
+    assert.equal(expectedAmount, 8063);
     const payload = JSON.stringify({
       event: "charge.completed",
       data: { id: 123456, tx_ref: expectedReference, status: "successful", currency: "NGN", amount: expectedAmount },
@@ -231,7 +240,8 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
 test("approved instructors register verified Flutterwave settlement subaccounts", async () => {
   await fresh();
   const originalFetch = globalThis.fetch;
-  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_KEY = "FLWSECK_TEST-flutterwave";
+  process.env.INSTRUCTOR_PAYOUT_MODE = "split";
   process.env.FLW_MARKETPLACE_APPROVED = "true";
   try {
     const account = await registerAccount({
@@ -277,13 +287,14 @@ test("approved instructors register verified Flutterwave settlement subaccounts"
     globalThis.fetch = originalFetch;
     delete process.env.FLW_SECRET_KEY;
     delete process.env.FLW_MARKETPLACE_APPROVED;
+    delete process.env.INSTRUCTOR_PAYOUT_MODE;
   }
 });
 
 test("Flutterwave instructor payout waits for admin approval and records transfer completion", async () => {
   await fresh();
   const originalFetch = globalThis.fetch;
-  process.env.FLW_SECRET_KEY = "test_flutterwave_secret";
+  process.env.FLW_SECRET_KEY = "FLWSECK_TEST-flutterwave";
   process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
   try {
     await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
@@ -312,11 +323,6 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
       priceNaira: 7500, subscriptionEligible: false, publish: true,
     });
     await asActor(service, () => sql("update courses set owner = 'instructor', instructor_id = $2 where slug = $1", [courseSlug, instructorId]));
-    await assert.rejects(
-      beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" }),
-      /marketplace approval/,
-    );
-    process.env.FLW_MARKETPLACE_APPROVED = "true";
     let transferReference = "";
     let paymentReference = "";
     let paymentAmount = 0;
@@ -342,9 +348,9 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
         return new Response(JSON.stringify({ status: "success", data: { id: 987654, reference: transferReference, status: providerTransferStatus, fee: 10 } }), { status: 200 });
       }
       if (url.endsWith("/v3/payments")) {
-        const payload = JSON.parse(String(init?.body ?? "{}")) as { session_duration?: number; subaccounts?: Array<{ id: string; transaction_charge_type: string; transaction_charge: number }> };
+        const payload = JSON.parse(String(init?.body ?? "{}")) as { session_duration?: number; subaccounts?: unknown };
         assert.equal(payload.session_duration, 60);
-        assert.deepEqual(payload.subaccounts, [{ id: "RS_TEST_INSTRUCTOR", transaction_charge_type: "flat", transaction_charge: 2813 }]);
+        assert.equal(payload.subaccounts, undefined);
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/payout-test" } }), { status: 200 });
       }
       if (url.includes("/v3/transactions/123456/verify")) {
@@ -357,56 +363,37 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     };
     const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
     paymentReference = checkout.reference;
-    await assert.rejects(
-      updateProfile(instructorId, {
-        name: "Course Instructor", location: "Lagos", bio: "", occupation: "Instructor", interests: [], portfolioPublic: false,
-        payoutBankCode: "044", payoutAccountNumber: "0123456789", payoutBranchCode: "", payoutMobile: "08012345679",
-      }),
-      /checkout session is still open/,
-    );
     const paymentRows = await asActor(service, () => sql<{ id: string; amount_naira: number; instructor_share: number; platform_share: number; split_subaccount_id: string | null }>("select id, amount_naira, instructor_share, platform_share, split_subaccount_id from payments where reference = $1", [paymentReference]));
     paymentAmount = Number(paymentRows[0]!.amount_naira);
     assert.equal(Number(paymentRows[0]!.instructor_share), 5250);
     assert.equal(Number(paymentRows[0]!.platform_share), 2813);
-    assert.equal(paymentRows[0]!.split_subaccount_id, "RS_TEST_INSTRUCTOR");
+    assert.equal(paymentRows[0]!.split_subaccount_id, null);
     const chargeEvent = JSON.stringify({
       event: "charge.completed",
       data: { id: 123456, tx_ref: paymentReference, status: "successful", currency: "NGN", amount: paymentAmount },
     });
     await applyFlutterwaveEvent(chargeEvent, "test_flutterwave_webhook_hash");
-    const splitEarnings = await asActor(service, () => sql<{ id: string }>(
-      "select id from instructor_earnings where payment_id = $1",
+    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string; eligible_on: string | null }>(
+      "select id, amount_naira, status, eligible_on from instructor_earnings where payment_id = $1",
       [paymentRows[0]!.id],
-    ));
-    assert.equal(splitEarnings.length, 0);
-
-    // Historical payments created before checkout splitting still use the
-    // legacy payout ledger and can be completed by an administrator.
-    await asActor(service, () => sql(
-      `insert into payments (id, user_id, reference, description, amount_naira, net_naira, vat_naira, status, kind, course_slug, instructor_share, platform_share, mode)
-       values ('legacy-payment-1',$1,'PSK-LEGACY-1','Legacy course sale',8063,7500,563,'pending','course',$2,5250,2813,'flutterwave')`,
-      [learnerRows[0]!.id, courseSlug],
-    ));
-    await fulfilPayment("PSK-LEGACY-1");
-    const earnedRows = await asActor(service, () => sql<{ id: string; amount_naira: number; status: string }>(
-      "select id, amount_naira, status from instructor_earnings where payment_id = 'legacy-payment-1'",
     ));
     assert.equal(earnedRows.length, 1);
     assert.equal(Number(earnedRows[0]!.amount_naira), 5250);
     assert.equal(earnedRows[0]!.status, "pending");
+    assert.equal(earnedRows[0]!.eligible_on, null);
     await asActor(service, () => sql("update instructor_earnings set eligible_on = now() - interval '1 day' where id = $1", [earnedRows[0]!.id]));
     const initiated = await createInstructorPayout(admin[0]!.id, instructorId, "http://localhost/api/flutterwave/webhook");
     assert.equal(initiated.status, "processing");
     assert.equal(initiated.amount, 5240);
     assert.ok(transferReference.startsWith("SKP-"));
-    const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = 'legacy-payment-1'"));
+    const processing = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(processing[0]!.status, "processing");
     const payoutRows = await asActor(service, () => sql<{ id: string; transfer_id: string; transfer_reference: string }>("select id, transfer_id, transfer_reference from instructor_payouts where transfer_reference = $1", [transferReference]));
     assert.equal(payoutRows.length, 1);
     assert.equal(payoutRows[0]!.transfer_id, "987654");
     assert.equal(payoutRows[0]!.transfer_reference, transferReference);
     assert.equal(await refreshInstructorPayout(admin[0]!.id, payoutRows[0]!.id), "PROCESSING");
-    const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = 'legacy-payment-1'"));
+    const afterPendingRefresh = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [paymentRows[0]!.id]));
     assert.equal(afterPendingRefresh[0]!.status, "processing");
     providerTransferStatus = "SUCCESSFUL";
     assert.equal(await applyFlutterwaveTransferEvent({
@@ -469,15 +456,15 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   const teenId = teens[0]!.id;
   assert.equal(teens[0]!.terms_version, "0.3");
   assert.ok(teens[0]!.terms_accepted_at);
-  await assert.rejects(() => enrolInCourse(teenId, "it-support-helpdesk", "http://localhost"));
+  await assert.rejects(() => enrolInCourse(teenId, "helpdesk-101", "http://localhost"));
   await assert.rejects(() => beginCheckout({ userId: teenId, kind: "subscription", planId: "monthly", origin: "http://localhost" }));
-  const preview = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'it-support-helpdesk' and preview = true limit 1"));
+  const preview = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'helpdesk-101' and preview = true limit 1"));
   assert.equal(await lessonPlayback(teenId, preview[0]!.id, "480"), null);
-  const lockedLesson = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'it-support-helpdesk' and preview = false limit 1"));
+  const lockedLesson = await asActor(service, () => sql<{ id: string }>("select id from lessons where course_slug = 'helpdesk-101' and preview = false limit 1"));
   await assert.rejects(() => lessonPlayback(teenId, lockedLesson[0]!.id, "480"));
 
   await confirmGuardian(new URL(teen.guardianUrl!).searchParams.get("token")!, "203.0.113.32", "guardian-browser");
-  assert.equal((await enrolInCourse(teenId, "it-support-helpdesk", "http://localhost")).status, "enrolled");
+  assert.equal((await enrolInCourse(teenId, "helpdesk-101", "http://localhost")).status, "enrolled");
   await assert.rejects(() => applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", false));
   await applyToTeach(teenId, "Support", "A short outline of a helpdesk course for beginners.", true);
   const application = await asActor(service, () => sql<{ terms_version: string; terms_accepted_at: string }>("select terms_version, terms_accepted_at from applications where user_id = $1", [teenId]));
@@ -502,7 +489,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   const audit = await asActor(service, () => sql<{ action: string }>("select action from audit_log where action = 'Deleted unconfirmed teen account'"));
   assert.equal(audit.length, 1);
 
-  const quiz = await asActor(service, () => sql<{ id: string; questions: QuizQuestion[] | string }>("select id, questions from quizzes where course_slug = 'it-support-helpdesk' limit 1"));
+  const quiz = await asActor(service, () => sql<{ id: string; questions: QuizQuestion[] | string }>("select id, questions from quizzes where course_slug = 'helpdesk-101' limit 1"));
   const questions = typeof quiz[0]!.questions === "string" ? (JSON.parse(quiz[0]!.questions) as QuizQuestion[]) : quiz[0]!.questions;
   const wrong = Object.fromEntries(questions.map((question) => [question.id, "nope"]));
   await submitQuizAttempt(teenId, quiz[0]!.id, wrong);
@@ -513,7 +500,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   await asActor(service, () => sql("update quiz_locks set locked_until = now() - interval '1 hour' where user_id = $1 and quiz_id = $2", [teenId, quiz[0]!.id]));
   assert.equal((await submitQuizAttempt(teenId, quiz[0]!.id, wrong)).passed, false);
 
-  const task = await asActor(service, () => sql<{ id: string }>("select id from assignments where course_slug = 'it-support-helpdesk' limit 1"));
+  const task = await asActor(service, () => sql<{ id: string }>("select id from assignments where course_slug = 'helpdesk-101' limit 1"));
   const answer = "This is a complete written answer for the practical task.";
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await submitAssignmentWork(teenId, task[0]!.id, answer);
@@ -522,7 +509,7 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   }
   await assert.rejects(() => submitAssignmentWork(teenId, task[0]!.id, answer));
 
-  await asActor(service, () => sql("insert into certificates (id, user_id, course_slug, student_name, course_title, skills_line, study_hours, module_count) values ('SK-2026-90001', $1, 'it-support-helpdesk', 'Teen Learner', 'IT Support', 'Helpdesk support.', 4, 2)", [teenId]));
+  await asActor(service, () => sql("insert into certificates (id, user_id, course_slug, student_name, course_title, skills_line, study_hours, module_count) values ('SK-2026-90001', $1, 'helpdesk-101', 'Teen Learner', 'Helpdesk 101', 'Helpdesk support.', 4, 2)", [teenId]));
   assert.equal((await publicCertificate("SK-2026-90001"))?.status, "valid");
   await asActor(service, () => sql("update certificates set listed = false where id = 'SK-2026-90001'"));
   const hidden = await publicCertificate("SK-2026-90001");
@@ -541,3 +528,130 @@ test("guardian wait, VAT, quiz lock, resubmissions and certificate status", asyn
   assert.equal(Number(payment[0]!.vat_naira), 150);
   assert.equal(Number(payment[0]!.amount_naira), 2150);
 });
+
+test("launch catalogue publishes only the approved courses and hides demo cohorts", async () => {
+  await fresh();
+  await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+  const published = await asActor(service, () => sql<{ slug: string; title: string; price_naira: number }>(
+    "select slug, title, price_naira from courses where status = 'published' order by slug",
+  ));
+  assert.deepEqual(published.map((row) => row.slug), ["cyber-101", "cybersecurity-fundamentals", "helpdesk-101", "it-support-helpdesk"]);
+  assert.equal(published.find((row) => row.slug === "helpdesk-101")?.title, "Helpdesk 101: How IT Support Really Works");
+  assert.equal(published.find((row) => row.slug === "cyber-101")?.title, "Cyber 101: Spot It, Stop It, Report It");
+  assert.equal(Number(published.find((row) => row.slug === "it-support-helpdesk")?.price_naira), 15000);
+  assert.equal(Number(published.find((row) => row.slug === "cybersecurity-fundamentals")?.price_naira), 12000);
+  const helpdeskModules = await asActor(service, () => sql<{ id: string }>("select id from modules where course_slug = 'helpdesk-101' order by position"));
+  assert.deepEqual(helpdeskModules.map((row) => row.id), ["h101-it-w1", "h101-it-w4"]);
+  const cyberModules = await asActor(service, () => sql<{ id: string }>("select id from modules where course_slug = 'cyber-101' order by position"));
+  assert.deepEqual(cyberModules.map((row) => row.id), ["c101-cy-w1", "c101-cy-w2"]);
+  const demo = await asActor(service, () => sql<{ slug: string }>("select slug from courses where slug = 'web-development-cohort' and status = 'published'"));
+  assert.equal(demo.length, 0);
+});
+
+test("paid checkout stays closed until the launch switch is on", async () => {
+  await fresh();
+  process.env.PAID_CHECKOUT_ENABLED = "false";
+  await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+  const learner = await registerAccount({
+    name: "Free Learner", email: "free-learner@example.com", password: "Student1",
+    consent: true, dateOfBirth: "2000-04-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.70",
+  });
+  await verifyEmailToken(new URL(learner.verifyUrl!).searchParams.get("token")!);
+  const learners = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'free-learner@example.com'"));
+  assert.equal((await enrolInCourse(learners[0]!.id, "helpdesk-101", "http://localhost")).status, "enrolled");
+  await assert.rejects(() => enrolInCourse(learners[0]!.id, "it-support-helpdesk", "http://localhost"), /Paid checkout is closed/);
+  await assert.rejects(() => beginCheckout({ userId: learners[0]!.id, kind: "course", slug: "it-support-helpdesk", origin: "http://localhost" }), /Paid checkout is closed/);
+  await assert.rejects(() => beginCheckout({ userId: learners[0]!.id, kind: "subscription", planId: "monthly", origin: "http://localhost" }), /Paid checkout is closed/);
+});
+
+test("Flutterwave refunds reverse enrolment and instructor earnings in test mode", async () => {
+  await fresh();
+  const originalFetch = globalThis.fetch;
+  process.env.FLW_SECRET_KEY = "FLWSECK_TEST-flutterwave";
+  process.env.FLW_SECRET_HASH = "test_flutterwave_webhook_hash";
+  try {
+    await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+    const admin = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
+    const instructor = await registerAccount({
+      name: "Refund Instructor", email: "refund-instructor@example.com", password: "Instructor1",
+      consent: true, dateOfBirth: "1990-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.71",
+    });
+    await verifyEmailToken(new URL(instructor.verifyUrl!).searchParams.get("token")!);
+    const instructorRows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'refund-instructor@example.com'"));
+    await asActor(service, () => sql("update users set role = 'instructor' where id = $1", [instructorRows[0]!.id]));
+    const learner = await registerAccount({
+      name: "Refund Learner", email: "refund-learner@example.com", password: "Learner123",
+      consent: true, dateOfBirth: "1995-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.72",
+    });
+    await verifyEmailToken(new URL(learner.verifyUrl!).searchParams.get("token")!);
+    const learnerRows = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'refund-learner@example.com'"));
+    const courseSlug = await createCourse(admin[0]!.id, {
+      title: "Refund test course", summary: "Course for refund test.", category: "IT support",
+      priceNaira: 7500, subscriptionEligible: false, publish: true,
+    });
+    await asActor(service, () => sql("update courses set owner = 'instructor', instructor_id = $2 where slug = $1", [courseSlug, instructorRows[0]!.id]));
+    let paymentReference = "";
+    let paymentAmount = 0;
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v3/payments")) {
+        return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/refund-test" } }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/654321/verify")) {
+        return new Response(JSON.stringify({
+          status: "success",
+          data: { status: "successful", tx_ref: paymentReference, currency: "NGN", amount: paymentAmount },
+        }), { status: 200 });
+      }
+      if (url.includes("/v3/transactions/654321/refund")) {
+        return new Response(JSON.stringify({ status: "success", message: "Refund initiated" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "error", message: "Unexpected request" }), { status: 404 });
+    };
+    const checkout = await beginCheckout({ userId: learnerRows[0]!.id, kind: "course", slug: courseSlug, origin: "http://localhost" });
+    paymentReference = checkout.reference;
+    const pending = await asActor(service, () => sql<{ id: string; amount_naira: number }>("select id, amount_naira from payments where reference = $1", [paymentReference]));
+    paymentAmount = Number(pending[0]!.amount_naira);
+    assert.equal(await confirmPaymentReturn(paymentReference, "654321"), true);
+    await recordRefund(admin[0]!.id, pending[0]!.id);
+    const refunded = await asActor(service, () => sql<{ status: string }>("select status from payments where id = $1", [pending[0]!.id]));
+    assert.equal(refunded[0]!.status, "refunded");
+    const enrolment = await asActor(service, () => sql<{ status: string }>("select status from enrolments where user_id = $1 and course_slug = $2", [learnerRows[0]!.id, courseSlug]));
+    assert.equal(enrolment[0]!.status, "refunded");
+    const earnings = await asActor(service, () => sql<{ status: string }>("select status from instructor_earnings where payment_id = $1", [pending[0]!.id]));
+    assert.equal(earnings[0]!.status, "reversed");
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.FLW_SECRET_KEY;
+    delete process.env.FLW_SECRET_HASH;
+  }
+});
+
+test("transactional email is logged when Resend is not configured", async () => {
+  await fresh();
+  const result = await sendEmail({ to: "learner@example.com", subject: "Confirm your email", text: "Open the link." });
+  assert.equal(result.sent, false);
+  const logged = await asActor(service, () => sql<{ status: string; to_addr: string }>("select status, to_addr from email_log where to_addr = 'learner@example.com'"));
+  assert.equal(logged[0]?.status, "logged");
+});
+
+test("instructor ID deletion reminder fires five days before the 30-day deadline", async () => {
+  await fresh();
+  await createFirstAdmin({ name: "Owner Admin", email: "owner@example.com", password: "Admin1234", origin: "http://localhost" });
+  const applicant = await registerAccount({
+    name: "Applicant Teacher", email: "applicant@example.com", password: "Student1",
+    consent: true, dateOfBirth: "1991-01-01", userAgent: "test", origin: "http://localhost", ip: "203.0.113.73",
+  });
+  await verifyEmailToken(new URL(applicant.verifyUrl!).searchParams.get("token")!);
+  const users = await asActor(service, () => sql<{ id: string }>("select id from users where email = 'applicant@example.com'"));
+  await applyToTeach(users[0]!.id, "Support", "A short outline of a helpdesk course for beginners.", true);
+  const apps = await asActor(service, () => sql<{ id: string }>("select id from applications where user_id = $1", [users[0]!.id]));
+  const admin = await asActor(service, () => sql<{ id: string }>("select id from users where role = 'admin'"));
+  const { setApplicationStatus } = await import("../src/server/domain.ts");
+  await setApplicationStatus(admin[0]!.id, apps[0]!.id, "approved", "Verified");
+  await asActor(service, () => sql("update applications set decided_at = now() - interval '25 days', id_document_delete_on = now() + interval '5 days' where id = $1", [apps[0]!.id]));
+  await remindInstructorIdDeletion();
+  const reminded = await asActor(service, () => sql<{ id_document_reminder_sent_at: string | null }>("select id_document_reminder_sent_at from applications where id = $1", [apps[0]!.id]));
+  assert.ok(reminded[0]!.id_document_reminder_sent_at);
+});
+

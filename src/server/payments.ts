@@ -213,3 +213,18 @@ export async function refundPaystack(reference: string): Promise<void> {
   });
   if (!response.ok) throw new Error("Paystack did not accept the refund.");
 }
+
+export async function refundFlutterwave(transactionId: string, amountNaira: number): Promise<void> {
+  const secret = process.env.FLW_SECRET_KEY?.trim() ?? "";
+  if (!secret) throw new Error("Flutterwave is not configured. The refund cannot be sent.");
+  if (!/^\d+$/.test(transactionId)) throw new Error("This payment has no Flutterwave transaction ID to refund.");
+  const response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/refund`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: amountNaira }),
+  });
+  const body = await response.json() as { status?: string; message?: string };
+  if (!response.ok || body.status !== "success") {
+    throw new Error(body.message || "Flutterwave did not accept the refund.");
+  }
+}
