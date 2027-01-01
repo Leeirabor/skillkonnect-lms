@@ -29,7 +29,7 @@ Set variables in the Render service's **Environment** page. Never commit real ke
 | `FLW_SECRET_KEY` | Flutterwave API secret. Use a test key during testing. |
 | `FLW_SECRET_HASH` | The webhook secret hash configured in Flutterwave Dashboard. This is not the API secret key. |
 | `FLW_MARKETPLACE_APPROVED` | Keep `false` until Flutterwave has approved SkillKonnect as a marketplace and confirmed automatic settlement for collection subaccounts. Set `true` only after written approval. |
-| `INSTRUCTOR_PAYOUT_MODE` | Keep `ledger` (default). Outside-instructor sales go to the payout ledger and are paid to the instructor bank account 7 days after the learner earns the course certificate, once an admin approves. Set `split` only to re-enable the dormant Flutterwave automatic split. |
+| `INSTRUCTOR_PAYOUT_MODE` | Keep `ledger` (default). Outside-instructor sales go to the payout ledger and are paid to the instructor bank account 7 days after the sale is confirmed, once an admin approves. A refund inside that window cancels the pending payout entry. Set `split` only to re-enable the dormant Flutterwave automatic split. |
 | `PAID_CHECKOUT_ENABLED` | Keep `false` until Flutterwave live verification and legal sign-off. Free courses stay open. |
 | `COHORTS_ENABLED` | Keep `false` until Phase 2. |
 | `RESEND_API_KEY` | Optional email delivery key. |
@@ -67,8 +67,10 @@ The approved launch process is the payout ledger:
 
 - Learner payments, including outside-instructor course sales, settle to SkillKonnect through Flutterwave.
 - The instructor's 70% share of the price before VAT is recorded in `instructor_earnings`.
-- Earnings become eligible 7 days after the learner earns the course-completion certificate.
+- Earnings become eligible 7 days after the sale is confirmed.
+- A refund inside that 7-day window cancels the pending payout entry.
 - An administrator pays eligible balances of at least ₦5,000 to the instructor's verified Nigerian bank account. The Flutterwave transfer fee is deducted from the instructor share.
+- Checkout sends Flutterwave the exact course or subscription total, which is the price plus VAT. The hosted payment request does not add a fee markup. In Flutterwave Dashboard, open Settings → Business preference → Fee Settings and leave **charge my customers** off so SkillKonnect bears the collection fee.
 
 The Flutterwave automatic checkout split from the earlier marketplace work remains in the code. It stays switched off unless `INSTRUCTOR_PAYOUT_MODE=split` and `FLW_MARKETPLACE_APPROVED=true`. Do not delete that path.
 

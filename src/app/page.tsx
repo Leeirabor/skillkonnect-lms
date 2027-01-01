@@ -71,7 +71,7 @@ export default function HomePage() {
       {showCommunity ? (
         <section className="bg-navy py-8 text-white on-dark">
           <div className="wrap flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-xl font-bold text-white">Join the SkillKonnect community</h2>
+            <h2 className="text-xl font-bold text-white">Join the SkillKonnect community (18+)</h2>
             <a className="btn btn-on-dark" href={whatsapp}>{brand.whatsappLabel}</a>
           </div>
         </section>

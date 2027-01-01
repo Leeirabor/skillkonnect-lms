@@ -361,6 +361,12 @@ async function insertFoundation(): Promise<void> {
     on conflict (key) do nothing`,
     [WHATSAPP_URL],
   );
+  await sql(
+    `update settings set value = $1
+     where key = 'whatsapp_url'
+       and (value = '' or value like 'https://www.whatsapp.com/%' or value like 'https://chat.whatsapp.com/GNdxr8alSaQLvp3H14ovNp%')`,
+    [WHATSAPP_URL],
+  );
   for (const course of launchCourses) await insertCourse(course);
   await hideDemoCatalogue();
   await sql(

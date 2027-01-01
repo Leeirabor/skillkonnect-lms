@@ -194,15 +194,17 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
     });
     let expectedAmount = 0;
     let expectedReference = "";
+    let checkoutPayload: Record<string, unknown> = {};
     globalThis.fetch = async (input, init) => {
       const url = String(input);
       if (url.endsWith("/v3/payments")) {
+        checkoutPayload = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
         return new Response(JSON.stringify({ status: "success", data: { link: "https://checkout.flutterwave.com/test" } }), { status: 200 });
       }
       if (url.includes("/v3/transactions/123456/verify")) {
         return new Response(JSON.stringify({
           status: "success",
-          data: { status: "successful", tx_ref: expectedReference, currency: "NGN", amount: expectedAmount },
+          data: { status: "successful", tx_ref: expectedReference, currency: "NGN", amount: expectedAmount, charged_amount: expectedAmount },
         }), { status: 200 });
       }
       return new Response(JSON.stringify({ status: "error", data: null }), { status: 404 });
@@ -217,6 +219,10 @@ test("Flutterwave checkout verifies the provider transaction and fulfils only on
     assert.equal(Number(pending[0]!.net_naira), 7500);
     assert.equal(Number(pending[0]!.vat_naira), 563);
     assert.equal(expectedAmount, 8063);
+    assert.equal(checkoutPayload.amount, 8063);
+    assert.equal(checkoutPayload.currency, "NGN");
+    assert.equal("fee" in checkoutPayload, false);
+    assert.equal("charge_customer" in checkoutPayload, false);
     const payload = JSON.stringify({
       event: "charge.completed",
       data: { id: 123456, tx_ref: expectedReference, status: "successful", currency: "NGN", amount: expectedAmount },
@@ -380,7 +386,11 @@ test("Flutterwave instructor payout waits for admin approval and records transfe
     assert.equal(earnedRows.length, 1);
     assert.equal(Number(earnedRows[0]!.amount_naira), 5250);
     assert.equal(earnedRows[0]!.status, "pending");
-    assert.equal(earnedRows[0]!.eligible_on, null);
+    assert.ok(earnedRows[0]!.eligible_on);
+    const eligibleAt = new Date(String(earnedRows[0]!.eligible_on)).getTime();
+    assert.ok(eligibleAt > Date.now() + 6 * 24 * 60 * 60 * 1000);
+    assert.ok(eligibleAt < Date.now() + 8 * 24 * 60 * 60 * 1000);
+    await assert.rejects(() => createInstructorPayout(admin[0]!.id, instructorId, "http://localhost/api/flutterwave/webhook"), /No eligible instructor balance/);
     await asActor(service, () => sql("update instructor_earnings set eligible_on = now() - interval '1 day' where id = $1", [earnedRows[0]!.id]));
     const initiated = await createInstructorPayout(admin[0]!.id, instructorId, "http://localhost/api/flutterwave/webhook");
     assert.equal(initiated.status, "processing");
@@ -613,6 +623,9 @@ test("Flutterwave refunds reverse enrolment and instructor earnings in test mode
     const pending = await asActor(service, () => sql<{ id: string; amount_naira: number }>("select id, amount_naira from payments where reference = $1", [paymentReference]));
     paymentAmount = Number(pending[0]!.amount_naira);
     assert.equal(await confirmPaymentReturn(paymentReference, "654321"), true);
+    const pendingEarning = await asActor(service, () => sql<{ status: string; eligible_on: string | null }>("select status, eligible_on from instructor_earnings where payment_id = $1", [pending[0]!.id]));
+    assert.equal(pendingEarning[0]!.status, "pending");
+    assert.ok(pendingEarning[0]!.eligible_on);
     await recordRefund(admin[0]!.id, pending[0]!.id);
     const refunded = await asActor(service, () => sql<{ status: string }>("select status from payments where id = $1", [pending[0]!.id]));
     assert.equal(refunded[0]!.status, "refunded");

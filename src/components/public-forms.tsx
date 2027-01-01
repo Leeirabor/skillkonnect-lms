@@ -544,7 +544,9 @@ export function Pricing() {
 }
 
 export function Faq() {
-  const under18 = useDemo().viewer.under18;
+  const demo = useDemo();
+  const under18 = demo.viewer.under18;
+  const whatsapp = demo.settings.whatsapp || brand.whatsappUrl;
   return (
     <div className="wrap py-8 stack">
       <h1 className="text-3xl">FAQ</h1>
@@ -559,9 +561,9 @@ export function Faq() {
           ))}
         </details>
       ))}
-      {under18 ? <p>The WhatsApp community is hidden on accounts under 18.</p> : (
-        <a className="btn btn-secondary" href={brand.whatsappUrl}>
-          {brand.whatsappLabel}
+      {under18 ? <p>The WhatsApp community is for learners aged 18 and over, and is hidden on accounts under 18.</p> : (
+        <a className="btn btn-secondary" href={whatsapp}>
+          {brand.whatsappLabel} (18+)
         </a>
       )}
       <p className="hint">{PRICE_NOTE}</p>

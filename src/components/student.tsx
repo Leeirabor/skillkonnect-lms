@@ -365,7 +365,7 @@ export function Profile() {
         {demo.realRole === "instructor" ? (
           <section className="card stack">
             <h2>Instructor settlement bank account</h2>
-            <p className="hint">Flutterwave verifies this Nigerian bank account. After a sale, your 70% share is recorded on the payout ledger and paid by an administrator 7 days after the learner earns the course certificate, once the eligible balance is at least ₦5,000. Your bank details are not shown publicly.</p>
+            <p className="hint">Flutterwave verifies this Nigerian bank account. After a sale, your 70% share is recorded on the payout ledger and paid by an administrator 7 days after the payment is confirmed, once the eligible balance is at least ₦5,000. A refund in that 7-day window cancels the pending payout entry. Your bank details are not shown publicly.</p>
             <label className="field">
               <span>Mobile number</span>
               <input type="tel" inputMode="tel" maxLength={16} value={profile.payoutMobile} onChange={(event) => setProfile({ ...profile, payoutMobile: event.target.value })} placeholder="e.g. 08012345678" />

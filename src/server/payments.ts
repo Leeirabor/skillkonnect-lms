@@ -94,6 +94,8 @@ export async function initializeFlutterwave(input: {
       redirect_url: input.callbackUrl,
       session_duration: 60,
       customer: { email: input.email, name: input.name },
+      // Do not add Flutterwave fees to the hosted amount. SkillKonnect bears
+      // collection charges; the learner pays only the course or plan price plus VAT.
       ...(input.subaccountId ? {
         subaccounts: [{
           id: input.subaccountId,
@@ -118,8 +120,9 @@ export async function verifyFlutterwaveTransaction(transactionId: string, refere
   if (!response.ok) return false;
   const body = await response.json() as { status?: string; data?: { status?: string; tx_ref?: string; currency?: string; amount?: number; charged_amount?: number } };
   const data = body.data;
+  const charged = data?.charged_amount == null ? Number(data?.amount) : Number(data.charged_amount);
   return body.status === "success" && data?.status === "successful" && data.tx_ref === reference &&
-    data.currency === "NGN" && Number(data.amount) >= amountNaira;
+    data.currency === "NGN" && Number(data.amount) === amountNaira && charged === amountNaira;
 }
 
 export async function initializePayScrow(input: {

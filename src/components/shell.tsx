@@ -196,7 +196,7 @@ export function Footer() {
         <div>
           <h2 className="text-base">Community and teaching</h2>
           <ul className="mt-2 grid gap-1 p-0">
-            {showCommunity ? <li><a href={whatsapp}>WhatsApp community</a></li> : <li>WhatsApp is hidden on accounts under 18.</li>}
+            {showCommunity ? <li><a href={whatsapp}>WhatsApp community (18+)</a></li> : <li>WhatsApp is hidden on accounts under 18.</li>}
             <li><Link href="/apply">Apply to teach</Link></li>
             <li><Link href="/help">Contact support</Link></li>
           </ul>

@@ -367,8 +367,8 @@ export async function fulfilPayment(reference: string) {
          update payments set status = 'paid' where reference = $1 and status = 'pending' returning *
        ),
        earned as (
-         insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira)
-         select $2, p.id, c.instructor_id, p.course_slug, p.instructor_share
+         insert into instructor_earnings (id, payment_id, instructor_id, course_slug, amount_naira, eligible_on)
+         select $2, p.id, c.instructor_id, p.course_slug, p.instructor_share, now() + interval '7 days'
          from claimed p join courses c on c.slug = p.course_slug
          where p.kind = 'course' and p.mode = 'flutterwave' and c.instructor_id is not null and p.instructor_share > 0
            and p.split_subaccount_id is null
@@ -1242,7 +1242,6 @@ async function maybeCertify(userId: string, slug: string) {
     ),
   );
   await asActor(service, () => sql("update enrolments set status = 'completed' where user_id = $1 and course_slug = $2 and status = 'active'", [userId, slug]));
-  await asActor(service, () => sql("update instructor_earnings e set eligible_on = (select c.issued_on + interval '7 days' from certificates c where c.user_id = $1 and c.course_slug = $2) where e.course_slug = $2 and e.status = 'pending' and e.payment_id in (select p.id from payments p where p.user_id = $1 and p.course_slug = $2 and p.status = 'paid')", [userId, slug]));
   await sendEmail({
     to: user.email,
     subject: `Your certificate for ${course.title}`,

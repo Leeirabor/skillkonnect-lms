@@ -55,9 +55,9 @@ export const brand = {
   site: "skillkonnect.com",
   market: "Nigeria",
   whatsappLabel: "Join our WhatsApp community",
-  whatsappUrl: "https://www.whatsapp.com/",
+  whatsappUrl: "https://chat.whatsapp.com/GNdxr8alSaQLvp3H14ovNp",
   whatsappNote:
-    "Placeholder. The general community stays on WhatsApp and is not hosted in the app. Replace this with the real invite link before launch.",
+    "The general community stays on WhatsApp and is for learners aged 18 and over.",
 };
 
 export const refunds = {

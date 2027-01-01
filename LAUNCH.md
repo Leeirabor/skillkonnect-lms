@@ -45,8 +45,8 @@ Use a local or preview database. Do not switch Flutterwave keys to live.
    - Confirm the full amount including VAT is refunded, enrolment is revoked, and any instructor ledger row is reversed.
 
 6. **Instructor payout**
-   - Complete an outside-instructor paid course so a certificate is issued.
-   - Confirm the 70% share stays pending until 7 days after the certificate.
+   - Confirm an outside-instructor sale records the 70% share as pending for 7 days after payment confirmation.
+   - Confirm a refund inside that window reverses the pending payout entry.
    - Confirm admin payout requires a verified bank account and at least ₦5,000 eligible, and deducts the transfer fee.
 
 7. **Certificate and QR verification**
